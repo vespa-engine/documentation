@@ -6,18 +6,297 @@ redirect_from:
 - /en/cloud/monitoring.html
 ---
 
-<img src="/assets/img/grafana-metrics.png" alt="Sample Vespa Console dashboard" />
+
 <p>
-  The Vespa Cloud Console has dashboards for insight into performance metrics,
-  use the METRICS tab in the application zone view.
+  Vespa Cloud is a managed service: the platform and the application share one set of dashboards, but not one set of responsibilities.
+  This guide outlines the metrics relevant for applications owners and what action to take on the values.
 </p>
 <p>
-  These metrics can also be pulled into external monitoring tools using the Prometheus metrics API.
+  These metrics can also be pulled into external monitoring tools using the Prometheus metrics API,
+  or by metrics agents when running <a href="enclave/enclave.html">Vespa Cloud Enclave</a>.
 </p>
+<p>The application owner controls schema, ranking, sizing, query, and feed behavior:</p>
+<ul>
+  <li>Schema, ranking profiles, query & feed patterns</li>
+  <li>Cluster sizing and resource requests</li>
+  <li>Whether latency, error rate and cost are acceptable</li>
+  <li>When to react to headroom warnings</li>
+</ul>
+<p>For reference, some of the dashboard panels have metrics that are relevant for Vespa Cloud Ops team, including:</p>
+<ul>
+  <li>Host and hardware health, fleet capacity</li>
+  <li>Control-plane, config-server and platform-version health</li>
+  <li>Where feed-block and other hard limits are set</li>
+  <li>How the autoscaler and orchestrator actually execute</li>
+</ul>
+<p>Such metrics are included for shared debugging purposes.</p>
+
+
+
+<h2 id="metrics-the-application-owner-should-monitor">Metrics the application owner should monitor</h2>
+<p>
+  These describe how the application behaves for its own users and how close it is to its own configured limits —
+  things only the owner can act on: change the schema, resize a cluster, throttle feed, or accept the tradeoff.
+</p>
+
+
+<h3 id="availability-and-correctness">Availability and correctness</h3>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#http_status_5xx">http_status_5xx_rate</a></td>
+    <td>Read & write success rate — any sustained non-zero rate is a QoS failure	Overview → HTTP Response Codes</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#failed_queries">failed_queries_rate</a></td>
+    <td>Queries the container itself failed to serve	Query → Query Quality</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#degraded_queries">degraded_queries_rate</a></td>
+    <td>Queries served with partial results (e.g. an unreachable content node)	Query → Query Quality</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#empty_results">empty_results_rate</a></td>
+    <td>Relevance/business signal, not infrastructure — but only the owner can judge it	Query → Query Quality</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#httpapi_succeeded">httpapi_succeeded_rate</a></td>
+    <td>Document v1 feed success vs failure	Feed → HTTP API</td>
+  </tr>
+  </tbody>
+</table>
+
+
+<h3 id="latency">Latency</h3>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#query_latency">query_latency</a></td>
+    <td>Look at the sum, 95percentile, 99percentile, and max metrics.</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#jdisc_http_latency">jdisc_http_latency</a></td>
+    <td>
+      HTTP-layer latency, requestType="read" and requestType="write".
+      Discrepancies between query latencies and http latencies can be cause by lack of connection reuse.
+    </td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#feed_latency">feed_latency</a></td>
+    <td>Feed operation latency - sum, max</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#query_timeout">query_timeout</a></td>
+    <td>
+      99percentile - How close p99 sits to the configured query timeout.
+      At 10x nd above, it points to a tail-latency problem (a specific slow query class, GC pause, or one slow node)
+      rather than a general capacity shortfall.
+    </td>
+  </tr>
+  </tbody>
+</table>
+
+
+<h3 id="throughput">Throughput</h3>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#queries">queries</a></td>
+    <td>Query volume (QPS) - see "rate" metric</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#feed_operations">feed.operations</a></td>
+    <td>Feed volume - see "rate" metric</td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/container.html#feed_operations">httpapi_num_puts</a></td>
+    <td>Feed volume - see "rate" metric</td>
+  </tr>
+  </tbody>
+</table>
+
+
+
+<h3 id="resource-headroom">Resource headroom</h3>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td>cpu_util / mem_util / disk_util</td>
+    <td>Per-cluster resource utilization</td>
+    <!-- ToDo: point to a resource  - but which metric? -->
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/clustercontroller.html#cluster-controller_resource_usage_max_memory_utilization">cluster-controller.resource_usage.max_memory_utilization</a></td>
+    <td>
+      Distance to feed block	blocks at 0.80 (0.75 on Cloud nodes ≤8 GiB)
+      — console notification	"Nearly feed blocked" warning	fires at 92.5% of the limit
+      See "max" metric.
+    </td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/clustercontroller.html#cluster-controller_resource_usage_max_disk_utilization">cluster-controller.resource_usage.max_disk_utilization</a></td>
+    <td>
+      Distance to feed block	blocks at 0.80 (0.75 on Cloud nodes ≤8 GiB)
+      — console notification	"Nearly feed blocked" warning	fires at 92.5% of the limit
+      See "max" metric.
+    </td>
+  </tr>
+  <tr>
+    <td><a href="../reference/operations/metrics/clustercontroller.html#cluster-controller_resource_usage_nodes_above_limit">cluster-controller.resource_usage.nodes_above_limit</a></td>
+    <td>
+      Number of nodes that block feed. Alert on non-zero.
+    </td>
+  </tr>
+  <tr>
+    <td>content_proton_documentdb_attribute_resource_usage_address_space_max</td>
+    <td>Attribute address-space headroom	blocks at 0.90
+    Contact Vespa Team.
+    </td>
+  </tr>
+  <tr>
+    <td>content_proton_executor_match_utilization</td>
+    <td>Query-matching thread saturation	sustained >0.8 is a bottleneck</td>
+  </tr>
+  <tr>
+    <td>jdisc_thread_pool_active_threads_{max,min}</td>
+    <td>Container thread-pool utilization — check _min too, to tell sustained from bursty	<70% 70–90%</td>
+  </tr>
+  <tr>
+    <td>jvm_gc_overhead_max</td>
+    <td>Share of time in stop-the-world GC (see reading trap §4)	<5% 5–15% >15%</td>
+  </tr>
+  <tr>
+    <td>content_proton_documentdb_ready_document_store_cache_hit_rate_average</td>
+    <td>Document-store cache hit rate	>0.95</td>
+  </tr>
+  </tbody>
+</table>
+<p>
+  you size and pay for these...
+</p>
+
+
+<h3 id="relevance-and-data-signals">Relevance and data signals</h3>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td>content_proton_documentdb_matching_rank_profile_*</td>
+    <td>Latency and QPS broken down by rank profile — which query class costs what</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td>exact vs approximate NNS distance counts, ..._timed_out_queries_rate	Vector-search tuning: recall/speed tradeoff, ANN timeouts</td>
+  </tr>
+  <tr>
+    <td>content_proton_documentdb_documents_{active,ready}_max</td>
+    <td>	Document volume per document type over time</td>
+  </tr>
+  <tr>
+    <td>reindexing_progress_max</td>
+    <td>
+      Progress of a reindex you triggered.
+      The progress will be affected by node restarts, e.g., for Vespa upgrades.
+    </td>
+  </tr>
+  </tbody>
+</table>
+
+
+<h3 id="Capacity-and-autoscaling">Capacity and autoscaling</h3>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td>nodes_active_max, clusterAutoscaled_count</td>
+    <td>Current size and how often autoscaling has acted</td>
+  </tr>
+  <tr>
+    <td>cluster_load_peak_cpu_max / cluster_load_ideal_cpu_max</td>
+    <td>How far current peak load sits from the autoscaler's target
+    </td>
+  </tr>
+  <tr>
+    <td>cluster_cost_max</td>
+    <td>cost/hr for the cluster as currently sized</td>
+  </tr>
+  </tbody>
+</table>
+  {% include note.html content='
+  "Suggested resources" in the console is a 7-day sticky high-water mark,
+  replaced only by a higher suggestion or after a week.
+  A one-off load test can leave it showing an high number for days;
+  don\'t resize off it without checking what actually drove it.' %}
+
+
+<h3 id="stability-signals">Stability signals</h3>
+<p>
+  Stability signals worth watching.
+  These signals are not necessarily easy or possible to act upon,
+  but can be used in addition to other signals / together with Vespa Team to understand cluster dynamics.
+  E.g., temporarily higher latencies can be caused by node restarts.
+</p>
+<table class="table">
+  <thead>
+  <tr>
+    <th>Metric</th>
+    <th>Description</th>
+  </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td>sentinel_totalRestarts_max</td>
+    <td>Service restarts — worth a support ticket if trending up</td>
+  </tr>
+  <tr>
+    <td>coredumps_processed</td>
+    <td>Crashes — always worth reporting</td>
+  </tr>
+  <tr>
+    <td>cluster_controller_cluster_buckets_out_of_sync_ratio_max</td>
+    <td>Data freshness during an ongoing migration or redistribution</td>
+  </tr>
+  </tbody>
+</table>
 
 
 
 <h2 id="vespa-cloud-dashboard">The Vespa Cloud metrics dashboard</h2>
+<img src="/assets/img/grafana-metrics.png" alt="Sample Vespa Console dashboard" />
 <p>
   The Vespa Cloud metrics dashboard (the METRICS tab in the application zone view)
   is organized around a <em>symptom &rarr; layer &rarr; resource</em> workflow,
