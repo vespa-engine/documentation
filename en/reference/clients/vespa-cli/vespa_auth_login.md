@@ -13,6 +13,15 @@ Authenticate Vespa CLI with Vespa Cloud control plane. This is preferred over ap
 
 This command runs a browser-based authentication flow for the Vespa Cloud control plane.
 
+By default, the authorization code flow with PKCE is used: a login page is opened in your browser, and
+the result is received by a temporary local server on 127.0.0.1, using the first available port in
+24180-24184.
+This requires the browser to run on the same machine as Vespa CLI.
+
+Use --device to use the device authorization flow instead. This flow prints a confirmation code and a
+URL that can be opened in a browser on any machine, and is useful in SSH sessions, containers and other
+environments where the browser cannot reach this machine.
+
 Use --file-storage flag to store the refresh token in unencrypted files instead of the system keyring.
 This is useful in SSH/CI/Docker environments where keyring access may not be available.
 
@@ -20,7 +29,8 @@ Use --no-browser to print the login URL to standard output instead of opening a 
 This is useful in non-interactive terminals (e.g. Git Bash on Windows) or remote sessions where
 a browser cannot be opened.
 
-Use --batch to suppress all human-readable output and print only machine-readable key=value pairs:
+Use --batch to suppress all human-readable output and print only machine-readable key=value pairs.
+This always uses the device authorization flow:
   code=<device-confirmation-code>
   url=<verification-url>
 This is useful for scripting or automation where the output is parsed programmatically.
@@ -40,6 +50,7 @@ $ vespa auth login
 
 ```
       --batch          Print machine-readable key=value pairs (code, url) and suppress all other output
+      --device         Use the device authorization flow instead of the default browser-based flow with a local callback server
       --file-storage   Use file storage (unencrypted) instead of keyring for storing refresh token
   -h, --help           help for login
       --no-browser     Print login URL to standard output without confirmation and without automatic opening of browser
