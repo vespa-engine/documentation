@@ -7,7 +7,7 @@ redirect_from:
 
 [LightGBM](https://github.com/microsoft/LightGBM) is a gradient boosting
 framework, similar to [XGBoost](xgboost). Among other
-[advantages](https://github.com/microsoft/LightGBM/blob/master/docs/Experiments.rst#comparison-experiment),
+[advantages](https://github.com/lightgbm-org/LightGBM/blob/main/docs/Experiments.rst#comparison-experiment),
 one defining feature of LightGBM over XGBoost is that it directly supports
 categorical features. If you have models that are trained with
 [LightGBM](https://github.com/microsoft/LightGBM), Vespa can import the models

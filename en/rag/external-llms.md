@@ -16,7 +16,7 @@ This includes, but is not limited to
 [Cohere](https://docs.cohere.com/docs/compatibility-api) 
 and [Together.ai](https://docs.together.ai/docs/openai-api-compatibility).
 You can also host your own OpenAI-compatible server using for example 
-[VLLM](https://docs.vllm.ai/en/latest/getting_started/quickstart.html#quickstart-online) or 
+[VLLM](https://docs.vllm.ai/en/stable/getting_started/quickstart/#online-serving) or
 [llama-cpp-server](https://llama-cpp-python.readthedocs.io/en/latest/server/).
 
 {% include note.html content='Note that this is currently a Beta feature so changes can be expected.' %}
