@@ -605,6 +605,35 @@ Format of this in JSON:
 }
 ```
 
+###### sparseTensorWand
+YQL: `where sparseTensorWand(sparse_weights, weights)`.
+
+Format of this in JSON:
+
+```json
+"where" : {
+  "sparseTensorWand" : [ "sparse_weights", "weights" ]
+}
+```
+
+Another example:
+
+YQL: `where {totalTargetHits: 200, scoreThreshold: 0.1}sparseTensorWand(sparse_weights, weights)`.
+
+Format of this in JSON:
+
+```json
+"where" : {
+  "sparseTensorWand" : {
+    "children" : [ "sparse_weights", "weights" ],
+    "attributes" : {"totalTargetHits": 200, "scoreThreshold": 0.1}
+  }
+}
+```
+
+The arguments are the tensor attribute name and the query tensor name. See the
+[YQL reference](yql.html#sparsetensorwand) for tensor type requirements and query input setup.
+
 ###### dotProduct
 YQL: `where dotProduct(description, {"a":1, "b":2})`.
 
