@@ -6,7 +6,7 @@ redirect_from:
 ---
 
 <p>
-  This document describes how to use the Weak And algorithm for accelerated OR like search. 
+  This document describes how to use the Weak And algorithm for accelerated OR like search.
 <p>
 <p>
   The WAND algorithm is described in detail in
@@ -102,8 +102,39 @@ redirect_from:
 <p>
 In the following sections we discuss these WAND implementations in detail.
 </p>
-
-
+<h2 id="choosing-target-hits">Choosing targetHits and totalTargetHits</h2>
+<p>
+  WAND saves work by skipping documents that cannot compete with the best hits found so far,
+  so the benefit shrinks as the number of wanted hits grows.
+  Set the wanted number of hits with <a href="../reference/querying/yql.html#totaltargethits">totalTargetHits</a>,
+  which is distributed over the content nodes in the group serving the query.
+  Pruning works per content node, so what matters is the resulting number of hits per node
+  (what <a href="../reference/querying/yql.html#targethits">targetHits</a> sets directly).
+  Reasonable values per content node are:
+</p>
+<ul>
+  <li>100 to 1k: works well.</li>
+  <li>10k: may be a stretch; measure latency and recall.</li>
+  <li>100k or more: pruning gives little benefit.
+    At this point, it's often better to score every match with the exhaustive equivalent of the operator:
+    <code>OR</code> instead of <code>weakAnd</code>, or
+    <a href="../reference/querying/yql.html#dotproduct">dotProduct</a> instead of <code>wand</code>.</li>
+</ul>
+<p>
+  For <code>totalTargetHits</code>, multiply by the number of content nodes per group.
+  For example, with 12 content nodes per group, a <code>totalTargetHits</code> up to 12k should work well.
+</p>
+<p>
+  These numbers assume the field is set up so WAND can skip documents;
+  without this, performance will suffer badly. Use:
+</p>
+<ul>
+  <li><code>wand</code>: set <a href="../content/attributes.html#fast-search">attribute: fast-search</a>
+    on the weighted set field.</li>
+  <li><code>sparseTensorWand</code>: set
+    <a href="../reference/schemas/schemas.html#searchable-labels">attribute: searchable-labels</a>
+    on the tensor field.</li>
+</ul>
 
 <h2 id="weakand">weakAnd</h2>
 <p>
@@ -142,9 +173,9 @@ In the following sections we discuss these WAND implementations in detail.
 </p>
 <pre>{% highlight vespa-yql %}
 select * from passages where (
-    default contains "is" OR default contains "cdg" OR 
-    default contains "airport" OR default contains "in" OR default contains "main" OR 
-    default contains "paris" 
+    default contains "is" OR default contains "cdg" OR
+    default contains "airport" OR default contains "in" OR default contains "main" OR
+    default contains "paris"
 )
 {% endhighlight %}</pre>
 <p>
@@ -223,12 +254,18 @@ select * from passages where (
   There is no linguistic processing of strings for string features when using the wand query operator.
 </p>
 <p>
+  For WAND pruning to be effective, the weighted set attribute must have
+  <a href="../content/attributes.html#fast-search">fast-search</a>,
+  as in the example below.
+  Without it, performance will suffer badly.
+</p>
+<p>
   Below is an example passage document type where we pre-process the text using a BERT tokenizer
   and map text to bert token ids and assign a weight to each unique token id.
 </p>
 <pre>{% highlight vespa-schema-language %}
 document passage {
-    field text type string { 
+    field text type string {
         indexing: summary | index
     }
     field deep_ct_tokens type weightedset<int> {
@@ -236,7 +273,7 @@ document passage {
         attribute:fast-search
     }
 }
-{% endhighlight %}</pre> 
+{% endhighlight %}</pre>
 <p>
 We can process text and tokenize the text with a BERT tokenizer and set the weight per token id:
 </p>
