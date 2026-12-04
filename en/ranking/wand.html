@@ -6,7 +6,7 @@ redirect_from:
 ---
 
 <p>
-  This document describes how to use the Weak And algorithm for accelerated OR like search. 
+  This document describes how to use the Weak And algorithm for accelerated OR like search.
 <p>
 <p>
   The WAND algorithm is described in detail in
@@ -99,6 +99,25 @@ redirect_from:
   and compare the top-k results returned when using the approximative WAND.
   If top-k as measured by Recall@K is high, you could save compute resources (and get lower latency) by using WAND.
 </p>
+<h3 id="choosing-target-hits">Choosing targetHits and totalTargetHits</h3>
+<p>
+  WAND saves work by skipping documents that cannot compete with the best hits found so far,
+  so the benefit shrinks as the number of wanted hits grows.
+  Reasonable values for <a href="../reference/querying/yql.html#targethits">targetHits</a>
+  (hits per content node) are:
+</p>
+<ul>
+  <li>100 to 1000: works well.</li>
+  <li>10000: may be a stretch; measure latency and recall.</li>
+  <li>100000 or more: pruning gives little benefit.
+    At this point, it's often better to just compute the dot product for every match, for example with the
+    <a href="../reference/querying/yql.html#dotproduct">dotProduct</a> operator instead of <code>wand</code>.</li>
+</ul>
+<p>
+  Similar numbers apply to <a href="../reference/querying/yql.html#totaltargethits">totalTargetHits</a>,
+  just scaled by the number of content nodes the query is distributed to.
+  For example, with 12 content nodes per group, a <code>totalTargetHits</code> up to 12000 should always work well.
+</p>
 <p>
 In the following sections we discuss these WAND implementations in detail.
 </p>
@@ -142,9 +161,9 @@ In the following sections we discuss these WAND implementations in detail.
 </p>
 <pre>{% highlight vespa-yql %}
 select * from passages where (
-    default contains "is" OR default contains "cdg" OR 
-    default contains "airport" OR default contains "in" OR default contains "main" OR 
-    default contains "paris" 
+    default contains "is" OR default contains "cdg" OR
+    default contains "airport" OR default contains "in" OR default contains "main" OR
+    default contains "paris"
 )
 {% endhighlight %}</pre>
 <p>
@@ -228,7 +247,7 @@ select * from passages where (
 </p>
 <pre>{% highlight vespa-schema-language %}
 document passage {
-    field text type string { 
+    field text type string {
         indexing: summary | index
     }
     field deep_ct_tokens type weightedset<int> {
@@ -236,7 +255,7 @@ document passage {
         attribute:fast-search
     }
 }
-{% endhighlight %}</pre> 
+{% endhighlight %}</pre>
 <p>
 We can process text and tokenize the text with a BERT tokenizer and set the weight per token id:
 </p>
