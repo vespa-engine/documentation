@@ -21,9 +21,9 @@ redirect_from:
   that might be of independent interest
 </blockquote>
 <p>
-  Vespa has two different implementations of the WAND dynamic pruning algorithm.
-  Both implementations attempt to retrieve the best top-k scoring documents
-  without exhaustive scoring all documents which matches any of the terms in the query.
+  Vespa has three query operators implementing the WAND dynamic pruning algorithm.
+  All of them attempt to retrieve the best top-k scoring documents
+  without exhaustively scoring all documents that match any of the terms in the query.
 </p>
 <p>
   Consider a query example <strong><em>is cdg airport in main paris</em>?</strong> from the
@@ -50,17 +50,18 @@ redirect_from:
   The catch is that the inner wand scoring function can only be a linear sum of the ranking contribution
   from each of the query terms,
   and one cannot override the score calculation (with a <a href="ranking-expressions-features.html">ranking expression</a>).
-  The inner scoring function of both WAND implementations in Vespa cannot be overridden
+  The inner scoring function of the WAND implementations in Vespa cannot be overridden
   like the ranking expression controlled by the <code>first-phase</code> ranking expression in a rank profile.
   Users can only control the weight of the terms or generally features in the query and in the document.
-  The weights can be adjusted and both WAND implementations in Vespa
+  The weights can be adjusted and the WAND implementations in Vespa
   attempt to calculate the top-k documents with the highest maximum inner dot product.
   WAND could be looked at as performing the maximum inner product search in a sparse vector space,
   without brute force calculating it all over all candidates exhaustively.
 </p>
 <p>
-  Vespa has two query operators which implements the WAND algorithm; <code>weakAnd</code> and <code>wand</code>.
-  These two query operators have different characteristics:
+  Vespa has three query operators which implement the WAND algorithm:
+  <code>weakAnd</code>, <code>wand</code> and <code>sparseTensorWand</code>.
+  These query operators have different characteristics:
 </p>
 <ul>
 <li>
@@ -74,8 +75,8 @@ redirect_from:
   <a href="../learn/faq.html#why-can-common-words-like-the-hurt-recall-and-collapse-significance-across-a-fieldset">this FAQ entry</a>.
 </li>
 <li>
-  The <code>wand</code> query operator which does not integrate with linguistic processing
-  like tokenization, stemming and normalization
+  The <code>wand</code> query operator does not integrate with linguistic processing
+  like tokenization, stemming and normalization,
   and the user (you) must specify the query features and their weight and the document features and their weight.
   The features do not need to be string, and it is recommended to map from string to numeric types.
   For example the pre-trained language model <a href="https://en.wikipedia.org/wiki/BERT_(language_model)">BERT</a>
@@ -86,6 +87,11 @@ redirect_from:
   Similar approaches exist for other high dimensional sparse vector spaces
   which do not relate to text matching but where one wants to efficiently perform a maximum inner dot product search.
 </li>
+<li>
+  The <code>sparseTensorWand</code> query operator works like <code>wand</code>,
+  but over a sparse tensor field with float weights, using a tensor sent with the query.
+  This suits learned sparse representations where each token has a floating point weight.
+</li>
 </ul>
 <p>
   If you are in doubt whether you can use WAND algorithm to accelerate retrieval,
@@ -94,7 +100,7 @@ redirect_from:
   If top-k as measured by Recall@K is high, you could save compute resources (and get lower latency) by using WAND.
 </p>
 <p>
-In the following sections we discuss these two WAND implementations in detail.
+In the following sections we discuss these WAND implementations in detail.
 </p>
 
 
@@ -312,4 +318,35 @@ rank-profile deep {
 </p>
 <p>
 In this example, the inner product score is 41, and the bm25 of the text is 35.003.
+</p>
+
+
+
+<h2 id="sparsetensorwand">sparseTensorWand</h2>
+<p>Available since {% include version.html version="8.803.18" %}.</p>
+<p>
+  The <a href="../reference/querying/yql.html#sparsetensorwand">sparseTensorWand query operator</a>
+  applies the same WAND pruning to sparse tensors:
+  it retrieves the documents with the highest dot product between a
+  <a href="../reference/schemas/schemas.html#tensor">tensor field</a> with exactly one mapped dimension
+  and a tensor of the same type sent with the query.
+  Unlike <a href="#wand">wand</a>, the weights are floating point tensor cell values instead of integers,
+  and the query weights are passed as a query input tensor instead of a weighted set.
+  This is a good fit for learned sparse representations, where each token has a float weight.
+</p>
+<p>
+  To use pruning in indexed search, set
+  <a href="../reference/schemas/schemas.html#searchable-labels">searchable-labels</a> on the tensor attribute:
+</p>
+<pre>{% highlight vespa-schema-language %}
+field sparse_weights type tensor<float>(token{}) {
+    indexing: attribute | summary
+    attribute: searchable-labels
+}
+{% endhighlight %}</pre>
+<p>
+  As with <em>wand</em>, the dot product is available as the
+  <a href="../reference/ranking/rank-features.html#rawScore(field)">rawScore</a> rank feature.
+  See the <a href="../reference/querying/yql.html#sparsetensorwand">YQL reference</a>
+  for the query syntax, annotations and tensor type requirements.
 </p>
