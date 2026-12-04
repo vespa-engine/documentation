@@ -1221,6 +1221,118 @@ where ({scoreThreshold: 0.13, totalTargetHits: 7}wand(description, {"a":1, "b":2
   </tr>
 
   <tr>
+    <th>sparseTensorWand</th>
+    <td>
+      <p>Available since {% include version.html version="8.803.18" %}.</p>
+      <p id="sparsetensorwand">
+        <code>sparseTensorWand</code> can be used to search for documents
+        where a sparse tensor in a field shares labels with a sparse tensor sent with the query.
+        It calculates the dot product between the two tensors:
+        the sum of the products of the cell values for labels present in both.
+        Like <a href="#wand">wand</a>, it uses the dot product to select candidates for first-phase ranking.
+      </p>
+<pre>{% highlight vespa-yql %}
+where sparseTensorWand(sparse_weights, weights)&input.query(weights)={"apple":0.8,"pear":0.3}&ranking=sparse
+{% endhighlight %}</pre>
+      <p>
+        The first parameter is the name of the tensor field attribute containing the document tensors
+        (<em>sparse_weights</em>).
+        The second parameter is the name of the tensor sent with the query request (<em>weights</em>).
+        Specifying <em>weights</em> as the name means the query request must set this tensor as
+        <em>input.query(weights)</em>, and its tensor type must be defined in the rank profile's
+        <a href="../schemas/schemas.html#inputs">inputs</a>, as with
+        <a href="#nearestneighbor">nearestNeighbor</a>.
+        The request selects the rank profile below with <code>ranking=sparse</code>.
+        Both tensors must have exactly one mapped dimension and the same tensor type,
+        including the dimension name and cell type:
+      </p>
+<pre>{% highlight vespa-schema-language %}
+field sparse_weights type tensor<float>(token{}) {
+    indexing: attribute | summary
+    attribute: searchable-labels
+}
+
+rank-profile sparse {
+    inputs {
+        query(weights) tensor<float>(token{})
+    }
+    first-phase {
+        expression: rawScore(sparse_weights)
+    }
+}
+{% endhighlight %}</pre>
+      <table class="table">
+        <thead>
+        <tr>
+          <th>Annotation</th>
+          <th>Effect</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+          <td><a href="#scorethreshold">scoreThreshold</a></td>
+          <td>Minimum dot product for hits to include. The default is 0.</td>
+        </tr>
+        <tr>
+          <td><a href="#totaltargethits">totalTargetHits</a></td>
+          <td>Target number of hits to expose to first-phase ranking across the content nodes evaluating the query.
+            Vespa divides this target among those nodes.</td>
+        </tr>
+        <tr>
+          <td><a href="#targethits">targetHits</a></td>
+          <td>Wanted number of hits exposed to the first-phase ranking function per content node.
+          Prefer using <a href="#totaltargethits">totalTargetHits</a> over this.</td>
+        </tr>
+        </tbody>
+      </table>
+<pre>{% highlight vespa-yql %}
+where ({scoreThreshold: 0.1, totalTargetHits: 200}sparseTensorWand(sparse_weights, weights))
+{% endhighlight %}</pre>
+      <p>
+        Refer to <a href="../../ranking/wand.html">using wand</a> for an introduction to the WAND algorithm.
+      </p>
+      <table class="table">
+        <thead></thead><tbody>
+      <tr>
+        <th>Field type</th>
+        <td>Tensor attribute with exactly one mapped dimension, such as <code>tensor&lt;float&gt;(token{})</code>,
+          with <a href="../schemas/schemas.html#searchable-labels">searchable-labels</a>.
+          Note: Also supported without <em>searchable-labels</em> and in
+          <a href="../../performance/streaming-search.html">streaming search</a>,
+          but then every document is scored, so the cost grows linearly with the number of documents.</td>
+      </tr><tr>
+        <th>Query model</th>
+        <td>Tensor of the same type as the field, sent with the query request.</td>
+      </tr><tr>
+        <th>Matching</th>
+        <td>A document matches if its dot product exceeds the current threshold, which starts at <em>scoreThreshold</em>.
+          Once a content node has collected enough scores to reach its local hit target, it can raise the threshold
+          to the lowest score among its best hits so far. The number of matches passed to ranking can be above or
+          below the target. With <em>totalTargetHits</em>, a node that holds many of the highest-scoring documents
+          can prune some of them before ranking, even if the final ranking expression uses the same dot product.
+          With <em>searchable-labels</em>, <em>scoreThreshold</em> must not be negative:
+          a negative threshold matches no documents and the result contains an error.
+          If more than 65535 of the query tensor's labels occur in the field,
+          every document is scored, as without <em>searchable-labels</em>.
+        </td>
+      </tr><tr>
+        <th>Ranking</th>
+        <td>Dot product between the query tensor and the document tensor.
+          This score is available using
+          <a href="../ranking/rank-features.html#rawScore(field)">rawScore</a> or
+          <a href="../ranking/rank-features.html#itemRawScore(label)">itemRawScore</a>
+          rank features.
+        </td>
+      </tr><tr>
+        <th style="white-space:nowrap;">Java Query Item</th>
+        <td><a href="https://javadoc.io/doc/com.yahoo.vespa/container-search/latest/com/yahoo/prelude/query/SparseTensorWandItem.html">SparseTensorWandItem</a></td>
+      </tr>
+      </tbody>
+      </table>
+    </td>
+  </tr>
+
+  <tr>
     <th>weakAnd</th>
     <td>
       <p id="weakand">
@@ -1253,7 +1365,7 @@ where weakAnd(a contains "A", b contains "B")
         </tbody>
       </table>
 <pre>{% highlight vespa-yql %}
-where ({totaltargetHits: 7}weakAnd(a contains "A", b contains "B"))
+where ({totalTargetHits: 7}weakAnd(a contains "A", b contains "B"))
 {% endhighlight %}</pre>
       <p>
         Unlike <a href="#wand">wand</a>, <code>weakAnd</code> can be used
@@ -1487,7 +1599,7 @@ where geoBoundingBox(myfieldname, -23.12, -43.85, -22.59, -42.89)
         the <span style="text-decoration: underline">approximate</span> nearest neighbors are returned. Example:
       </p>
 <pre>{% highlight vespa-yql %}
-where ({totaltargetHits: 10}nearestNeighbor(doc_vector, query_vector))&input.query(query_vector)=[3,5,7]&ranking=semantic
+where ({totalTargetHits: 10}nearestNeighbor(doc_vector, query_vector))&input.query(query_vector)=[3,5,7]&ranking=semantic
 {% endhighlight %}</pre>
       <p>
         In this example we search for the top 10 nearest neighbors in a 3-dimensional vector space.
@@ -1881,9 +1993,9 @@ where text contains ({distance: 5}near("a", "b")) and text contains ({distance:2
 </p>
 <p>
   All annotations are supported by the string arguments to functions like
-  and phrase() and near() and also the string argument to the "contains" operator.
+  phrase() and near() and also the string argument to the "contains" operator.
   Some annotations are also supported by the functions which are handled like leaf nodes internally in the query tree:
-  phrase(), near(), onear(), range(), equiv(), dotProduct(), weightedSet(), weakAnd(), wand() and nearestNeighbor().
+  phrase(), near(), onear(), range(), equiv(), dotProduct(), weightedSet(), weakAnd(), wand(), sparseTensorWand() and nearestNeighbor().
 </p>
 <p>
   Refer to <a href="https://github.com/vespa-engine/vespa/blob/master/container-search/src/test/java/com/yahoo/select/SelectTestCase.java">
@@ -2400,7 +2512,9 @@ where myUrlField.hostname contains ({startAnchor: true}uri("vespa.ai"))
     <td>double</td>
     <td>
       <p id="scorethreshold">
-      A threshold in <a href="#wand">wand</a> for the minimum score of hits to include as matches.
+      The initial score threshold in <a href="#wand">wand</a> and
+      <a href="#sparsetensorwand">sparseTensorWand</a>: a hit must score strictly above it to be included as a match.
+      In sparseTensorWand, the score is the dot product and the threshold defaults to 0.
       </p>
     </td>
   </tr>
@@ -2457,12 +2571,15 @@ where myUrlField.hostname contains ({startAnchor: true}uri("vespa.ai"))
   </tr>
   <tr>
     <td>totalTargetHits</td>
-    <td>100</td>
+    <td></td>
     <td>int</td>
     <td>
       <p id="totaltargethits">
-        Used with <a href="#wand">wand</a> and <a href="#weakand">weakAnd</a>, where the default is 100,
-        and with <a href="#nearestneighbor">nearestNeighbor</a>, where it has no default.
+        Used with <a href="#wand">wand</a>, <a href="#weakand">weakAnd</a> and
+        <a href="#sparsetensorwand">sparseTensorWand</a>, where it has no default:
+        if neither this nor <a href="#targethits">targetHits</a> is set, 100 hits per content node are used.
+        Also used with <a href="#nearestneighbor">nearestNeighbor</a>, where one of
+        <code>totalTargetHits</code> and <code>targetHits</code> must be set.
         This sets the wanted number of hits exposed to the first-phase ranking function in total
         over the content nodes evaluating the query (a <i>group</i>).
         If additional second phase ranking is used,
