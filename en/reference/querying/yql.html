@@ -1333,6 +1333,78 @@ where ({scoreThreshold: 0.1, totalTargetHits: 200}sparseTensorWand(sparse_weight
   </tr>
 
   <tr>
+    <th>sparseTensorDotProduct</th>
+    <td>
+      <p>Available since {% include version.html version="8.803.35" %}.</p>
+      <p id="sparsetensordotproduct">
+        <code>sparseTensorDotProduct</code> can be used to search for documents
+        where a sparse tensor in a field shares labels with a set of label:weight pairs given in the query.
+        It calculates the dot product between the query weights and the document tensor:
+        the sum of the products of the cell values for labels present in both.
+        Like <a href="#dotproduct">dotProduct</a>, it matches every document containing any of the query labels;
+        unlike <a href="#sparsetensorwand">sparseTensorWand</a>, it does not skip low-scoring documents.
+      </p>
+<pre>{% highlight vespa-yql %}
+where sparseTensorDotProduct(sparse_weights, {"apple":17.25, "pear":42.5})&ranking=dot
+{% endhighlight %}</pre>
+      <p>
+        The first parameter is the name of the tensor field attribute containing the document tensors
+        (<em>sparse_weights</em>).
+        The second parameter is the labels with their weights.
+        The request selects the rank profile below with <code>ranking=dot</code>:
+      </p>
+<pre>{% highlight vespa-schema-language %}
+field sparse_weights type tensor<float>(token{}) {
+    indexing: attribute | summary
+    attribute: searchable-labels
+}
+
+rank-profile dot {
+    first-phase {
+        expression: rawScore(sparse_weights)
+    }
+}
+{% endhighlight %}</pre>
+      <p>
+        Keys must be single or double-quoted if passed inline in YQL -
+        alternatively, use <a href="#parameter-substitution">parameter substitution</a>
+        to submit the labels and weights with a simple format for faster query parsing -
+        example: <code>where sparseTensorDotProduct(sparse_weights, @mylabels)</code>.
+      </p>
+      <table class="table">
+        <thead></thead><tbody>
+      <tr>
+        <th>Field type</th>
+        <td>Tensor attribute with exactly one mapped dimension, such as <code>tensor&lt;float&gt;(token{})</code>,
+          with <a href="../schemas/schemas.html#searchable-labels">searchable-labels</a>.
+          Note: Also supported without <em>searchable-labels</em> and in
+          <a href="../../performance/streaming-search.html">streaming search</a>,
+          but then every document is scored, so the cost grows linearly with the number of documents.</td>
+      </tr><tr>
+        <th>Query model</th>
+        <td>Set of {label, weight} pairs, where the label must match a tensor label exactly (case-sensitive)
+          and the weight is a floating-point number.</td>
+      </tr><tr>
+        <th>Matching</th>
+        <td>Documents where the tensor field contains at least one of the labels in the query.</td>
+      </tr><tr>
+        <th>Ranking</th>
+        <td>Dot product between the query weights and the document tensor.
+          This score is available using
+          <a href="../ranking/rank-features.html#rawScore(field)">rawScore</a> or
+          <a href="../ranking/rank-features.html#itemRawScore(label)">itemRawScore</a>
+          rank features.
+        </td>
+      </tr><tr>
+        <th style="white-space:nowrap;">Java Query Item</th>
+        <td><a href="https://javadoc.io/doc/com.yahoo.vespa/container-search/latest/com/yahoo/prelude/query/SparseTensorDotProductItem.html">SparseTensorDotProductItem</a></td>
+      </tr>
+      </tbody>
+      </table>
+    </td>
+  </tr>
+
+  <tr>
     <th>weakAnd</th>
     <td>
       <p id="weakand">
@@ -1958,7 +2030,8 @@ whereas the native execution parameter <a href="../api/query.html#timeout">timeo
 <p>
   The query operators <a href="#in">field in (value)</a>,
   <a href="#dotproduct">dotProduct(field, value)</a>,
-  <a href="#weightedset">weightedSet(field, value)</a> and <a href="#wand">wand(field, value)</a>
+  <a href="#weightedset">weightedSet(field, value)</a>, <a href="#wand">wand(field, value)</a> and
+  <a href="#sparsetensordotproduct">sparseTensorDotProduct(field, value)</a>
   support parameter substitution for the <code>value</code> parameter.
 </p>
 <p>
@@ -1971,7 +2044,8 @@ whereas the native execution parameter <a href="../api/query.html#timeout">timeo
   <li>Array: <code>[[key, value], ...]</code>.
     For <a href="#dotproduct">dotproduct</a>, <a href="#weightedset">weightedset</a> and <a href="#wand">wand</a>.</li>
   <li>Map: <code>{key: value, ...}</code>.
-    For <a href="#dotproduct">dotproduct</a>, <a href="#weightedset">weightedset</a> and <a href="#wand">wand</a>.</li>
+    For <a href="#dotproduct">dotproduct</a>, <a href="#weightedset">weightedset</a>, <a href="#wand">wand</a>
+    and <a href="#sparsetensordotproduct">sparseTensorDotProduct</a>.</li>
 </ul>
 <p>See the <a href="/en/querying/query-api.html#parameter-substitution">query API guide</a> for examples.</p>
 <p>
@@ -1995,7 +2069,7 @@ where text contains ({distance: 5}near("a", "b")) and text contains ({distance:2
   All annotations are supported by the string arguments to functions like
   phrase() and near() and also the string argument to the "contains" operator.
   Some annotations are also supported by the functions which are handled like leaf nodes internally in the query tree:
-  phrase(), near(), onear(), range(), equiv(), dotProduct(), weightedSet(), weakAnd(), wand(), sparseTensorWand() and nearestNeighbor().
+  phrase(), near(), onear(), range(), equiv(), dotProduct(), weightedSet(), weakAnd(), wand(), sparseTensorWand(), sparseTensorDotProduct() and nearestNeighbor().
 </p>
 <p>
   Refer to <a href="https://github.com/vespa-engine/vespa/blob/master/container-search/src/test/java/com/yahoo/select/SelectTestCase.java">
