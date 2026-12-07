@@ -120,10 +120,12 @@ All file paths must be absolute. If a Vespa process cannot load one or more file
 
 ### Configuring TLS peer authorization rules
 For many simpler deployments, a dedicated self-signed Certificate Authority will be used for the Vespa cluster alone.
-In that case simply being in possession of a valid certificate is enough to be authorized to access the cluster nodes;
-no one except the Vespa nodes is expected to have such a certificate. More complex deployments may instead use
-a shared CA, e.g. a corporate CA issuing certificates to nodes across many services and departments.
-In that case simply having a valid certificate is not sufficient to be used as an authorization mechanism.
+In that case, being in possession of a valid certificate signed by this CA (and the certificate's corresponding private key)
+is both required and sufficient to access the cluster nodes.
+
+More complex deployments may instead use a shared CA, e.g. a corporate CA issuing certificates to nodes across
+many services and departments. In that case simply having a valid certificate (and its corresponding private key)
+is _not_ sufficient to be used as an authorization mechanism.
 
 You can constrain which certificates may access the internal Vespa service by using *authorization rules*.
 These are consulted as part of every TLS handshake and must pass before any connection can be established.
@@ -322,12 +324,12 @@ In the latter case, RSA keys offer the highest level of backwards compatibility.
 
 (Recommended) either create an Elliptic Curve private key:
 ```shell
-$ openssl ecparam -name prime256v1 -genkey -noout -out root-ca.key
+$ openssl ecparam -name secp384r1 -genkey -noout -out root-ca.key
 ```
 
 **OR:** create an RSA private key:
 ```shell
-$ openssl genrsa -out root-ca.key 2048
+$ openssl genrsa -out root-ca.key 3072
 ```
 
 The root CA private key is stored in `root-ca.key`. This key is used to sign certificates and the
@@ -343,7 +345,7 @@ $ openssl req -new -x509 -nodes \
     -key root-ca.key \
     -out root-ca.pem \
     -subj '/C=US/L=California/O=ACME/OU=ACME test root CA' \
-    -sha256 \
+    -sha384 \
     -days 3650
 ```
 
@@ -364,12 +366,12 @@ Just like our CA our host needs its own private cryptographic key.
 
 If we're using Elliptic Curve keys:
 ```shell
-$ openssl ecparam -name prime256v1 -genkey -noout -out host.key
+$ openssl ecparam -name secp384r1 -genkey -noout -out host.key
 ```
 
 **OR:** if we're using RSA keys:
 ```shell
-$ openssl genrsa -out host.key 2048
+$ openssl genrsa -out host.key 3072
 ```
 
 As part of creating the certificate we'll first create a [Certificate Signing Request (CSR)](https://en.wikipedia.org/wiki/Certificate_signing_request).
@@ -378,7 +380,7 @@ Again, you can substitute the information in `-subj` with something more appropr
 $ openssl req -new \
     -key host.key -out host.csr \
     -subj '/C=US/L=California/OU=ACME/O=My Vespa App' \
-    -sha256
+    -sha384
 ```
 
 #### Sign host certificate
@@ -423,7 +425,7 @@ $ openssl x509 -req \
     -extfile cert-exts.cnf \
     -extensions host_cert_extensions \
     -days 3650 \
-    -sha256
+    -sha384
 ```
 
 This creates an X.509 certificate in PEM format for the host, valid for 3650 days from the
@@ -438,24 +440,27 @@ $ openssl x509 -in host.pem -text -noout
 Certificate:
     Data:
         Version: 3 (0x2)
-        Serial Number: 13516182920561857512 (0xbb9320c1234a93e8)
-    Signature Algorithm: ecdsa-with-SHA256
+        Serial Number:
+            0c:ee:dd:cf:bc:55:36:94:62:e5:d8:71:9f:a2:3c:06:80:4c:1b:4c
+        Signature Algorithm: ecdsa-with-SHA384
         Issuer: C=US, L=California, O=ACME, OU=ACME test root CA
         Validity
-            Not Before: Aug 19 13:09:37 2021 GMT
-            Not After : Aug 17 13:09:37 2031 GMT
+            Not Before: Dec  7 13:56:58 2026 GMT
+            Not After : Dec  4 13:56:58 2036 GMT
         Subject: C=US, L=California, OU=ACME, O=My Vespa App
         Subject Public Key Info:
             Public Key Algorithm: id-ecPublicKey
-                Public-Key: (256 bit)
+                Public-Key: (384 bit)
                 pub:
-                    04:ed:01:0e:1e:c5:05:17:99:41:74:68:a0:c5:32:
-                    52:4f:45:d5:04:f8:a0:9c:35:26:ae:66:0c:e5:89:
-                    34:5c:21:09:b8:a9:ed:81:22:06:bb:d1:1c:9e:13:
-                    80:0a:9a:9e:0c:a0:78:ac:7c:c4:6f:1c:ec:e6:df:
-                    c1:59:2d:71:8e
-                ASN1 OID: prime256v1
-                NIST CURVE: P-256
+                    04:ef:57:e2:8d:0f:5d:81:f2:80:d3:11:4c:31:2e:
+                    9c:e7:36:ce:40:ab:13:b8:61:16:5e:80:f8:3f:10:
+                    63:5d:c5:bc:2f:f2:ec:53:a8:e2:60:65:02:bb:a3:
+                    0d:df:41:27:2f:9f:71:db:20:63:4a:44:55:4a:05:
+                    0b:00:14:41:bf:9e:e6:ee:24:a9:7f:b8:45:c1:74:
+                    93:f0:3c:7e:44:ed:41:b1:f7:a3:60:56:72:6b:55:
+                    d3:17:2f:53:68:ec:17
+                ASN1 OID: secp384r1
+                NIST CURVE: P-384
         X509v3 extensions:
             X509v3 Basic Constraints: critical
                 CA:FALSE
@@ -464,18 +469,19 @@ Certificate:
             X509v3 Extended Key Usage:
                 TLS Web Server Authentication, TLS Web Client Authentication
             X509v3 Subject Key Identifier:
-                08:EF:C7:B4:95:36:64:EC:2A:2F:9F:5A:C3:EA:F0:98:2C:E5:78:EC
+                36:00:CA:0C:8E:01:83:F8:BB:CE:0D:BD:8E:A1:46:EF:9E:29:89:19
             X509v3 Authority Key Identifier:
-                DirName:/C=US/L=California/O=ACME/OU=ACME test root CA
-                serial:94:77:40:20:69:50:87:45
-
+                56:2C:56:E8:31:94:EE:48:6D:77:84:CD:93:F4:47:6C:41:1F:98:EF
             X509v3 Subject Alternative Name:
                 DNS:myhost.example.com
-    Signature Algorithm: ecdsa-with-SHA256
-         30:45:02:21:00:91:58:bb:7f:47:75:60:c3:49:09:b3:d2:54:
-         ad:d2:47:58:1c:17:c7:5a:5f:f0:f4:9c:67:e9:6a:44:21:8e:
-         08:02:20:23:9c:99:42:1b:91:29:26:f7:83:58:d1:09:65:38:
-         c1:18:e8:0d:55:3a:57:f6:e0:c6:5b:72:57:e4:d9:6a:d8
+    Signature Algorithm: ecdsa-with-SHA384
+    Signature Value:
+        30:65:02:30:4a:ed:27:60:a5:67:bd:1b:ef:9d:4e:28:30:58:
+        08:f6:d5:eb:8f:a0:4b:24:86:4e:d3:aa:dc:d8:fd:72:63:a5:
+        86:9c:12:c8:f6:8f:48:7f:66:45:0e:1d:ec:3d:d5:4c:02:31:
+        00:c8:dc:d3:17:e1:41:14:1e:be:e0:10:ce:af:70:8a:d0:3c:
+        d5:f8:6d:5d:bf:cc:9f:32:8b:6e:fb:13:d1:9e:27:20:12:ac:
+        ed:01:d6:3a:93:e1:95:32:b7:0a:12:d0:b9
 ```
 
 Copy `host.key` and `host.pem` to your Vespa host and point the `"private-key"` and
