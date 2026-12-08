@@ -634,6 +634,20 @@ Format of this in JSON:
 The arguments are the tensor attribute name and the query tensor name. See the
 [YQL reference](yql.html#sparsetensorwand) for tensor type requirements and query input setup.
 
+###### sparseTensorDotProduct
+YQL: `where sparseTensorDotProduct(sparse_weights, {"apple":17.25, "pear":42.5})`.
+
+Format of this in JSON:
+
+```json
+"where" : {
+  "sparseTensorDotProduct" : [ "sparse_weights", {"apple":17.25, "pear":42.5} ]
+}
+```
+
+The arguments are the tensor attribute name and the labels with their floating-point weights. See the
+[YQL reference](yql.html#sparsetensordotproduct) for field type requirements.
+
 ###### dotProduct
 YQL: `where dotProduct(description, {"a":1, "b":2})`.
 
