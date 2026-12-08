@@ -52,7 +52,7 @@ $ cp $HOME/.vespa/scoober.albums.default/data-plane-public-cert.pem security/cli
 Certificates can also be created using OpenSSL:
 
 ```
-$ openssl req -x509 -sha256 -days 1825 -newkey rsa:2048 -keyout key.pem -out security/clients.pem
+$ openssl req -x509 -sha384 -days 1825 -newkey rsa:3072 -keyout key.pem -out security/clients.pem
 ```
 
 The certificate is placed inside the application package in
@@ -119,7 +119,7 @@ When the deployment is complete, you may delete the `data-plane-private-key.pem.
 **Step 1: Generate a new certificate and private key**
 
 ```bash
-$ openssl req -x509 -sha256 -days 1825 -newkey rsa:2048 -keyout new-key.pem -out new-cert.pem
+$ openssl req -x509 -sha384 -days 1825 -newkey rsa:3072 -keyout new-key.pem -out new-cert.pem
 ```
 
 **Step 2: Add the new certificate to `security/clients.pem`**
@@ -186,9 +186,9 @@ Create 3 different certificates, for three different use cases:
 * Full access - `read, write`
 
 ```
-$ openssl req -x509 -sha256 -days 1825 -newkey rsa:2048 -keyout key.pem -out security/serve.pem
-$ openssl req -x509 -sha256 -days 1825 -newkey rsa:2048 -keyout key.pem -out security/ingest.pem
-$ openssl req -x509 -sha256 -days 1825 -newkey rsa:2048 -keyout key.pem -out security/full_access.pem
+$ openssl req -x509 -sha384 -days 1825 -newkey rsa:3072 -keyout key.pem -out security/serve.pem
+$ openssl req -x509 -sha384 -days 1825 -newkey rsa:3072 -keyout key.pem -out security/ingest.pem
+$ openssl req -x509 -sha384 -days 1825 -newkey rsa:3072 -keyout key.pem -out security/full_access.pem
 ```
 
 Notes:
