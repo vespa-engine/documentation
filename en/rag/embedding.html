@@ -86,6 +86,7 @@ you can skip the embedder id argument and the quotes.</p>
 must always be <a href="../reference/schemas/schemas.html#inputs">defined in the schema's rank-profile</a>.</p>
 
 
+
 <h2 id="embedding-a-document-field">Embedding a document field</h2>
 
 <p>Use the <code><a href="../reference/writing/indexing-language.html#embed">embed</a></code> function
@@ -135,6 +136,8 @@ schema doc {
 
 }
 {% endhighlight %}</pre>
+
+<p>Also see <a href="#quantizing">quantizing</a> for how to manage embedding fields.</p>
 
 
 
@@ -1139,3 +1142,170 @@ feed: got error "Post "http://127.0.0.1:8080/document/v1/doc/doc/docid/1": unexp
     Vespa estimates the memory needed for embedder model inference automatically, but the estimate can be inaccurate.
     On Vespa Cloud, you can override it with <a href="../reference/applications/services/container.html#inference-memory">&lt;inference&gt;&lt;memory&gt;</a> to reserve a specific amount of container memory for inference.
 </p>
+
+
+<h2 id="quantizing">Quantizing</h2>
+<p>
+    In <a href="#embedding-a-document-field">embedding a document field</a>,
+    a <a href="../basics/schemas.html#synthetic-fields">synthetic field</a> is used to hold an embedding of a text source field.
+    The same technique is often used to test the quality of a quantized tensor vs the original cell type. Example:
+</p>
+<pre>{% highlight vespa-schema-language %}
+schema doc {
+    document doc {
+        field embedding_f type tensor<float>(x[256]) {
+            indexing: attribute
+            attribute {
+                distance-metric: angular
+            }
+        }
+    }
+
+    field embedding_q type tensor<float>(x[256]) {
+        indexing: input embedding_f | attribute
+        attribute {
+            distance-metric: angular
+            quantization {
+              bits: 4
+            }
+        }
+    }
+
+}
+{% endhighlight %}</pre>
+<p>
+    In this schema, <em>embedding_q</em> is generated from <em>embedding_f</em> at feeding time,
+    and is an easy way to measure queries against both fields -
+    <em>embedding_q</em> is here a 4-bit representation of a 32-bit float and will have a precision loss.
+</p>
+<p>
+    In the above schema, you write the value to the <em>embedding_f</em> field,
+    and you can query <em>embedding_f</em> and <em>embedding_q</em>.
+    Assuming the experiment is successful, you will want to drop the <em>embedding_f</em> field from memory
+    and only keep <em>embedding_q</em> in memory, which is 4/32 = 1/8, or 12.5% of the original size.
+    This chapter outlines strategies to do that.
+</p>
+
+
+<h3 id="1-keep-both-fields-drop-original-from-memory">1: Keep both fields, drop original from memory</h3>
+<p>
+    This is the easiest way to reduce memory usage.
+    Direct all queries against <em>embedding_q</em>, then drop the <em>attribute</em> setting on the original field:
+</p>
+<pre>{% highlight vespa-schema-language %}
+schema doc {
+    document doc {
+        field embedding_f type tensor<float>(x[256]) {
+            indexing: summary # Removed attribute from this line, only store value in disk summary
+            attribute {
+                distance-metric: angular
+            }
+        }
+    }
+
+    field embedding_q type tensor<float>(x[256]) {
+        indexing: input embedding_f | attribute
+        attribute {
+            distance-metric: angular
+            quantization {
+              bits: 4
+            }
+        }
+    }
+
+}
+{% endhighlight %}</pre>
+<p>
+    This requires a <a href="../reference/schemas/schemas.html#changes-that-require-restart-but-not-re-feed">content node restart</a> to activate,
+    this is automatic in Vespa Cloud.
+</p>
+<pre>
+In cluster 'doc' of type 'search':
+    Restart services of type 'searchnode' because:
+        1) Document type 'doc': Field 'embedding_f' changed: remove attribute aspect
+</pre>
+<p>
+    The drawback of this solution is feeding to a field named <em>embedding_f</em>,
+    but queries must go to <em>embedding_q</em>, and this can be confusing.
+</p>
+
+
+<h3 id="2-move-to-document-field">2: Move to document field</h3>
+<p>Move <em>embedding_q</em> inside the <em>document {}</em> block and feed to this field instead:</p>
+<pre>{% highlight vespa-schema-language %}
+schema doc {
+    document doc {
+        field embedding_f type tensor<float>(x[256]) {
+            indexing: summary # Removed attribute from this line, only store value in disk summary
+            attribute {
+                distance-metric: angular
+            }
+        }
+
+        field embedding_q type tensor<float>(x[256]) {
+            indexing: attribute
+            attribute {
+                distance-metric: angular
+                quantization {
+                  bits: 4
+                }
+            }
+        }
+
+    }
+}
+{% endhighlight %}</pre>
+<p>
+    <em>embedding_q</em> keeps it values when you move it,
+    and you can start feeding to this field instead of <em>embedding_f</em>,
+    which can be dropped in a later deploy for the memory gain.
+    You will see a warning from the deploy command:
+</p>
+<pre>
+WARNING Change(s) between active and new application that may require re-index:
+indexing-change: Consider re-indexing document type 'doc' in cluster 'doc' because:
+    1) Document type 'doc': Field 'embedding_q' changed: indexing script: '{ input embedding_f | attribute embedding_q; }' -> '{ input embedding_q | summary embedding_q | attribute embedding_q; }'
+</pre>
+<p>
+    Also add a <a href="../reference/applications/validation-overrides.html">validation override</a> to allow this,
+    otherwise you will see
+    "To allow this add &ltallow until='yyyy-mm-dd'&gt;indexing-change&lt;/allow&gt; to validation-overrides.xml"
+</p>
+<pre>{% highlight xml %}
+<validation-overrides>
+    <allow until='2026-12-24'>indexing-change</allow>
+</validation-overrides>
+{% endhighlight %}</pre>
+<p>This enables you to both feed and query the <em>embedding_q</em> field.</p>
+
+
+
+<h3 id="3-add-a-new-document-field">3: Add a new document field</h3>
+<p>
+    Another approach is just to add a new field to hold the quantized value and populate this
+    by feeding the same value as in <em>embedding_f</em>:
+</p>
+<pre>{% highlight vespa-schema-language %}
+schema doc {
+    document doc {
+        field embedding_f type tensor<float>(x[256]) {
+            indexing: attribute
+            attribute {
+                distance-metric: angular
+            }
+        }
+
+        field embedding_q type tensor<float>(x[256]) {
+            indexing: | attribute
+            attribute {
+                distance-metric: angular
+                quantization {
+                  bits: 4
+                }
+            }
+        }
+
+    }
+}
+{% endhighlight %}</pre>
+<p>Start using <em>embedding_q</em> once everything is re-populated, and drop <em>embedding_f</em>.</p>
