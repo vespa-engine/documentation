@@ -13,14 +13,57 @@ Configuration Servers will negatively impact your Vespa application and may
 prevent Vespa Cloud from properly managing the applications as well as Vespa
 engineers from support it.
 
-The Terraform modules might see occasional backwards compatible updates. It is
-recommended that the tenant applies updates to their system on a regular basis.
-For more information, see the Terraform documentation on
-[using Terraform in automation](https://developer.hashicorp.com/terraform/tutorials/automation/automate-terraform).
-
 The network access granted to Vespa Hosts must be in place for the Vespa
 application to operate properly. If network access is restricted the Vespa
 application might stop working.
+
+
+## Keep your Terraform modules up to date
+
+Review enclave module releases regularly and apply updates to every account and zone you use.
+Major releases can require configuration changes, so read the upgrade instructions before applying them.
+
+For AWS, use the same module release for the account-level enclave module and all its zone modules,
+including single-AZ and multi-AZ zones. Updating only the account-level module does not update the
+resources managed by the zone modules, such as Amazon S3 buckets for memory dumps.
+Follow the [AWS module versioning and upgrade instructions](https://github.com/vespa-cloud/terraform-aws-enclave#versioning).
+After updating your version constraints, install the selected releases and review the plan before applying:
+
+```sh
+terraform init -upgrade
+terraform plan
+terraform apply
+```
+
+If you use OpenTofu, use `tofu` in place of `terraform`. If accounts or zones are managed from separate
+Terraform configurations, update and apply each configuration.
+For automated updates, see [using Terraform in automation](https://developer.hashicorp.com/terraform/tutorials/automation/automate-terraform).
+
+
+## Allow support to inspect an AWS heap dump
+
+To let Vespa Cloud support inspect a heap dump from your AWS enclave, agree on the account and access
+window with support. With AWS enclave module v3 or later, add this setting to your existing `enclave`
+module block and apply Terraform:
+
+```hcl
+support_data_access_allowed_until = "<YYYY-MM-DD>T00:00:00Z"
+```
+
+Replace the placeholder with a future UTC deadline. The setting grants read-only access to encrypted
+heap dumps and native core dumps in that AWS account's memory-dump buckets, across all its zones.
+Vespa Cloud support downloads and decrypts the dumps on a dedicated inspection instance in AWS,
+in the same region as the dump. The instance runs in a separate Vespa Cloud account.
+Engineers use a browser on their laptops to access the analysis tools while dump files stay on the instance.
+
+- Access is disabled by default. Leaving the setting unset or `null` creates no support-access resources.
+- After the deadline, further downloads are denied without another Terraform apply.
+- To extend access, set a later deadline and apply. To revoke it early, remove the setting or set it to
+  `null`, then apply. Expiry and revocation do not delete copies already downloaded for investigation.
+
+Heap dumps can contain application data; see the
+[`memory-dump` redaction setting](../../reference/applications/deployment.html#memory-dump).
+For full details, see [granting temporary support access](https://github.com/vespa-cloud/terraform-aws-enclave#granting-temporary-support-access).
 
 
 ## Custom resource tags
