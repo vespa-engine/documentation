@@ -64,7 +64,7 @@ $ cat docs.jsonl | vespa feed -
       --connections int          The number of connections to use (default 8)
       --deadline int             Exit if this number of seconds elapse without any successful operations. 0 to disable (default 0)
       --header strings           Add a header to all HTTP requests, on the format 'Header: Value'. This can be specified multiple times
-  -h, --help                     help for feed
+  -h, --help[=true|false]        help for feed
       --inflight int             The target number of inflight requests. 0 to dynamically detect the best value (default 0)
       --progress int             Print stats summary at given interval, in seconds. 0 to disable (default 0)
       --route string             Target Vespa route for feed operations (default "default")
@@ -72,7 +72,7 @@ $ cat docs.jsonl | vespa feed -
       --speedtest-duration int   Duration of speedtest, in seconds (default 60)
       --timeout int              Individual feed operation timeout in seconds. 0 to disable (default 0)
       --trace int                Network traffic trace level in the range [0,9]. 0 to disable (default 0)
-      --verbose                  Verbose mode. Print successful operations in addition to errors
+      --verbose[=true|false]     Verbose mode. Print successful operations in addition to errors
   -w, --wait int                 Number of seconds to wait for service(s) to become ready. 0 to disable (default 0)
 ```
 
@@ -83,7 +83,7 @@ $ cat docs.jsonl | vespa feed -
   -C, --cluster string       The container cluster to use. This is only required for applications with multiple clusters
   -c, --color string         Whether to use colors in output. Must be "auto", "never", or "always" (default "auto")
   -i, --instance string      The instance of the application to use
-  -q, --quiet                Print only errors
+  -q, --quiet[=true|false]   Print only errors
   -t, --target string        The target platform to use. Must be "local", "cloud", "hosted" or an URL (default "local")
   -z, --zone string          The zone to use. This defaults to a dev zone (cloud only)
 ```
