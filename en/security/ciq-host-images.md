@@ -1,4 +1,3 @@
-
 ---
 title: RLC Pro OS images
 applies_to: cloud
