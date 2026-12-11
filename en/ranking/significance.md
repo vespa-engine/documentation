@@ -44,13 +44,16 @@ The lack of significance values may degrade the ranking quality.
 
 A global significance model addresses these issues.
 
+
 ## Global significance model
 
-In a *global significance model*, significance values are shared across nodes and don’t change when new documents are added. There are two ways to provide a global model:
+In a *global significance model*, significance values are shared across nodes and don’t change when new documents 
+are added. There are two ways to provide a global model:
 
 1. Include [significance values in a query](#significance-values-in-a-query).
 2. Set [significance values in a searcher](#significance-values-in-a-searcher).
 3. Specify [models in services.xml](#significance-models-in-servicesxml).
+
 
 ### Significance values in a query
 
@@ -63,6 +66,7 @@ Alternatively, significance values can be specified in YQL directly and used ins
 ```vespa-yql
 select * from example where content contains ({significance:0.9}"neurotransmitter")
 ```
+
 
 ### Significance values in a searcher
 
@@ -98,7 +102,8 @@ private void setSignificance(WordItem item, float significance) {
 ```
 
 Vespa Cloud users have access to [pre-built models](https://cloud.vespa.ai/en/model-hub#significance-models), identified by `model-id`.
-In addition, all users can specify their own models by providing a `url` to an external resource or a `path` to a model file within the application package.
+In addition, all users can specify their own models by providing a `url` to an external resource or a `path` to a 
+model file within the application package.
 Vespa provides a [command line tool](../reference/operations/self-managed/tools.html#vespa-significance) to generate [model files](#significance-model-file) from documents.
 The order in which the models are specified determines the model precedence, see [model resolution](#model-resolution) for details.
 
@@ -125,6 +130,7 @@ schema example {
 The model will be applied to all query terms except those that already have significance values from the query.
 
 Specifying significance models in services.xml is available in Vespa as of version 8.426.8.
+
 
 #### Significance model file
 
@@ -164,6 +170,29 @@ when included in the application package or made available via a URL.
 Vespa provides a <a href="../reference/operations/self-managed/tools.html#vespa-significance">CLI tool</a> for generating significance model files from Vespa documents.
 The tool uses the same <a href="../linguistics/linguistics.html">linguistic module</a> as query processing to extract tokens and their document frequencies.
 The CLI can also export local significance models from content nodes to an intermediate file format and merge these intermediate files into a single file, which can then be converted into a global significance model file.
+
+
+#### Alternative forms
+
+Multiple alternative forms of a word can be specified in queries using the <code>alternatives</code> operator, as in:
+```
+select * from sources * where myField contains alternatives({color: 1.0, colour: 0.7})
+```
+Stemming will also create these when stemming to all forms. 
+
+All alternatives are treated as a single word with a single frequency. By default, the value of the most
+frequent alternative in the significance model is used. For higher accuracy, it is also possible to add a document 
+frequency value counting the documents where any of the alternatives occur. This is added to the model by sorting the 
+alternatives in lexicographical UTF-16 code unit order and joining by \u001f:
+
+```json
+"document-frequencies": {
+  "color": 3,
+  "colour": 5,
+  "color\u001fcolour": 7
+}
+```
+
 
 #### Model resolution
 
