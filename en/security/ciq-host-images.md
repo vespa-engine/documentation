@@ -5,11 +5,13 @@ applies_to: cloud
 ---
 
 Every node in Vespa Cloud runs on an Enterprise Linux base, and until now the
-base has been AlmaLinux. As Vespa Cloud has grown, and customers expect more
-from us on security, we want a vendor that commits to patch timelines and that
+base has been AlmaLinux.
+
+As Vespa Cloud updates images and dependencies on a weekly/hourly basis,
+we selected a vendor that commits to patch timelines and that
 we can contact when something breaks.
 
-We are moving the entire Vespa Cloud machine fleet to RLC Pro, CIQ's
+We are moving the entire Vespa Cloud machine fleet to RLC Pro, [CIQ](https://ciq.com/)'s
 commercially supported build of Rocky Linux. RLC Pro comes with committed
 timelines for responding to CVEs and support for OS bugs when something breaks.
 
