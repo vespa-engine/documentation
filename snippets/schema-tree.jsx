@@ -24,8 +24,8 @@
 //
 // Item       A schema element. name is shown; href is the section it links
 //            to and defaults to "#" followed by the name.
-// FieldType  A field type, with the same attributes. The page shows the
-//            field types of an element on one line.
+// FieldType  A field type, with the same attributes. Field types are not
+//            shown in the trees; the sidebar filter finds them.
 //
 // The styles are in the <style> element below, with plain class names,
 // because Mintlify only adds its Tailwind prefix to some class names.
@@ -86,8 +86,6 @@ nav.vespa-tree li, #content-area nav.vespa-tree li, #content-area nav.vespa-tree
 nav.vespa-tree li::before, nav.vespa-tree li::marker { content: none !important; display: none !important; }
 nav.vespa-tree a { border-bottom: none !important; text-decoration: none; color: inherit; font-weight: inherit; }
 nav.vespa-tree a:hover { text-decoration: underline; }
-nav.vespa-tree .vespa-tree-types { display: flex; flex-wrap: wrap; column-gap: 0.75rem; color: rgb(107 114 128); padding-left: 1.35rem; }
-nav.vespa-tree .vespa-tree-types a { color: inherit; overflow-wrap: anywhere; }
 .vespa-tree-page { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid rgb(229 231 235); border-radius: 0.75rem; }
 .vespa-tree-panel { font-size: 0.8rem; padding-right: 0.25rem; }
 .vespa-tree-panel .vespa-tree-title { font-family: var(--font-sans, inherit); font-weight: 600; margin-bottom: 0.4rem; }
@@ -107,28 +105,16 @@ nav.vespa-tree .vespa-tree-types a { color: inherit; overflow-wrap: anywhere; }
 @media (max-width: 1279px) { nav.vespa-tree-panel { display: none; } }
 html.dark nav.vespa-tree ul ul { border-left-color: rgb(55 65 81) !important; }
 html.dark .vespa-tree-page { border-color: rgb(55 65 81); }
-html.dark nav.vespa-tree .vespa-tree-types { color: rgb(156 163 175); }
 html.dark .vespa-tree-panel .vespa-tree-filter { border-color: rgb(75 85 99); }
 html.dark .vespa-tree-panel .vespa-tree-filter:focus { border-color: rgb(156 163 175); box-shadow: inset 0 0 0 1px rgb(156 163 175); }
 html.dark .vespa-tree-panel mark.vespa-tree-match { background: rgb(113 63 18); }
 `;
 
 const PageNode = ({ node }) => {
-  const types = node.children.filter((child) => child.isType);
   const children = node.children.filter((child) => !child.isType);
   return (
     <li>
       <a href={node.href}>{node.name}</a>
-      {types.length > 0 && (
-        <span className="vespa-tree-types">
-          <span>types:</span>
-          {types.map((type) => (
-            <a key={type.key} href={type.href}>
-              {type.name}
-            </a>
-          ))}
-        </span>
-      )}
       {children.length > 0 && (
         <ul>
           {children.map((child) => (
