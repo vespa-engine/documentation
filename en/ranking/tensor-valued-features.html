@@ -1,6 +1,6 @@
 ---
 # Copyright Vespa.ai. All rights reserved.
-title: "Tensor-valued rank features: labeled"
+title: "Tensor-valued rank features"
 ---
 
 <p>
@@ -8,26 +8,45 @@ Most <a href="../reference/ranking/rank-features.html">rank features</a> compute
 <a href="../reference/ranking/rank-features.html#bm25">bm25(title)</a> is the BM25 score of the whole query in
 the <em>title</em> field, and
 <a href="../reference/ranking/rank-features.html#itemRawScore(label)">itemRawScore(mylabel)</a> is the raw score
-of the query items labeled <em>mylabel</em>. To rank on several parts of the query separately, you need one such
-feature per part, and the rank profile must know the parts in advance.
+of the query items labeled <em>mylabel</em>. To rank on several parts of the query, several fields or several
+values of a document separately, you need one such feature per part, and the rank profile must know the parts
+in advance.
 </p>
 <p>
 A tensor-valued rank feature computes many such numbers at once, as the cells of a
-<a href="tensor-user-guide.html">tensor</a>. The
-<a href="../reference/ranking/rank-features.html#labeled">labeled</a> rank feature gives the scores of the
-<a href="multivalue-query-operators.html#raw-scores-and-query-item-labeling">labeled</a> parts of the query
-in a sparse tensor, with one cell per label, and optionally per field and per element of multi-value fields.
-The query decides which labels exist, and the ranking expression can then weight, combine and select the
-parts with ordinary tensor operations.
+<a href="tensor-user-guide.html">tensor</a>, usually a sparse one with mapped dimensions. The ranking expression
+can then weight, combine and select the cells with ordinary
+<a href="../reference/ranking/ranking-expressions.html#tensor-functions">tensor functions</a>, for example by
+multiplying with a tensor sent with the query.
 </p>
 <p>
-This guide explains how to label the query, what the <em>labeled</em> feature computes, how to use its tensors
-in ranking expressions, and how it can replace the older features
-<a href="../reference/ranking/rank-features.html#bm25_for_labels">bm25_for_labels</a>,
-<a href="../reference/ranking/rank-features.html#matches_for_labels(name)">matches_for_labels</a>,
-<a href="../reference/ranking/rank-features.html#elementwise-bm25">elementwise(bm25)</a>,
-<a href="../reference/ranking/rank-features.html#elementwise-matches">elementwise(matches)</a>
-and <a href="../reference/ranking/rank-features.html#itemRawScore(label)">itemRawScore</a>.
+Most of this guide is about the <a href="#the-labeled-feature">labeled</a> feature, which gives the scores of the
+labeled parts of the query, and can replace several of the older features. The other tensor-valued features
+are described in their own sections at the end:
+</p>
+<table class="table">
+  <thead>
+    <tr><th>Feature</th><th>The tensor holds</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><a href="#the-labeled-feature">labeled</a></td>
+      <td>The bm25 or raw scores of the labeled query items, per label, and optionally per field and element.</td></tr>
+    <tr><td><a href="#per-label-features">bm25_for_labels, matches_for_labels</a></td>
+      <td>The bm25 score, or 1.0 for a match, per label.</td></tr>
+    <tr><td><a href="#elementwise-features">elementwise</a></td>
+      <td>The bm25 score, or 1.0 for a match, per element of a multi-value field.</td></tr>
+    <tr><td><a href="#closest">closest</a></td>
+      <td>Which vector of a multi-vector field was closest in a nearest neighbor search.</td></tr>
+    <tr><td><a href="#query-term-document-frequency">queryTermDocumentFrequency</a></td>
+      <td>The document frequency of each query term searching a field.</td></tr>
+    <tr><td><a href="#tensors-from-attributes">tensorFromWeightedSet, tensorFromLabels,
+      tensorFromLabelsWithOffset, tensorFromStructs</a></td>
+      <td>The content of an attribute (or a query parameter), not related to the query matching.</td></tr>
+  </tbody>
+</table>
+<p>
+The first five depend on how the query matched the document. The <em>tensorFrom</em> features only convert
+document attributes to tensors, so that they can be combined with other tensors.
 </p>
 
 
@@ -397,4 +416,183 @@ The main difference to keep in mind is that <em>labeled</em> only includes label
 a feature which covers the whole query, every relevant query item must carry a label. In return, it can
 give what none of the older features can, such as the bm25 score per label and element, the raw scores of
 all the labeled items in one tensor, or the matching elements per <em>sameElement</em> condition.
+</p>
+
+
+<h2 id="per-label-features">Per-label features: bm25_for_labels and matches_for_labels</h2>
+<p>
+These features give one cell per label, in a dimension named <code>label</code>, for the labeled query items
+searching one field:
+</p>
+<ul>
+  <li><a href="../reference/ranking/rank-features.html#bm25_for_labels">bm25_for_labels(<em>F</em>)</a>
+    is a <code>tensor&lt;float&gt;(label{})</code> with the BM25 score of each label's terms in the indexed
+    string field <em>F</em>, which must have <em>enable-bm25</em> set.</li>
+  <li><a href="../reference/ranking/rank-features.html#matches_for_labels(name)">matches_for_labels(<em>F</em>)</a>
+    is a <code>tensor&lt;float&gt;(label{})</code> with the value 1.0 for each label with a query item matching
+    the index or attribute field <em>F</em>.</li>
+  <li><a href="../reference/ranking/rank-features.html#matches_for_labels">matches_for_labels</a>, without a
+    field, does the same for the labeled items searching any field, including the
+    <a href="../reference/querying/yql.html#labeled">labeled</a> query operator.</li>
+</ul>
+<pre>{% highlight vespa-ranking-expression %}
+reduce(bm25_for_labels(title), max, label)               # the score of the best scoring labeled clause
+sum(bm25_for_labels(title) * query(label_weights))       # weight the labels from the query
+reduce(matches_for_labels(title), sum, label)            # the number of labels matching title
+{% endhighlight %}</pre>
+<p>
+Here <code>query(label_weights)</code> must have the type <code>tensor&lt;float&gt;(label{})</code>.
+Both are special cases of <em>labeled</em>, see <a href="#replacing-other-features">replacing other features</a>:
+use <em>labeled</em> when you need the scores of several fields, per field or per element, or the raw scores
+of the matching items.
+</p>
+
+
+<h2 id="elementwise-features">Per-element features: elementwise</h2>
+<p>
+<code>elementwise(<em>feature</em>(<em>F</em>),<em>dimension</em>,<em>cell_type</em>)</code> computes a feature
+for each element of the multi-value field <em>F</em>, and gives a tensor with one mapped dimension holding the
+element index (from 0) of each matching element. Two features are supported:
+</p>
+<ul>
+  <li><a href="../reference/ranking/rank-features.html#elementwise-bm25">elementwise(bm25(<em>F</em>),x,float)</a>
+    scores each element of an indexed multi-value string field, such as <code>array&lt;string&gt;</code>, as if it
+    were a field of its own, using the length of the element. It does not need <em>enable-bm25</em>, and has its
+    own <a href="../reference/ranking/rank-feature-configuration.html#elementwise-bm25">rank properties</a>,
+    falling back to those of <code>bm25(<em>F</em>)</code>. The default cell type is <code>double</code>.</li>
+  <li><a href="../reference/ranking/rank-features.html#elementwise-matches">elementwise(matches(<em>F</em>),x,float)</a>
+    gives 1.0 for each element of an array of struct or map field <em>F</em> matched by a
+    <a href="../reference/querying/yql.html#sameelement">sameElement</a>. The default cell type is
+    <code>float</code>.</li>
+</ul>
+<p>
+This is typically used to find the best chunks of a document split into an array of text chunks:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+reduce(elementwise(bm25(chunks),x,float), max)           # the score of the best chunk
+top(3, elementwise(bm25(chunks),x,float))                # the three best chunks, with their indexes
+{% endhighlight %}</pre>
+<p>
+The <em>elementwise</em> features include all the query items searching <em>F</em>, as if they had the same
+label. <em>labeled</em> with an <code>elements</code> dimension gives the same per label, see
+<a href="#elements">elements of multi-value fields</a>, including why plain array attributes give no element
+information.
+</p>
+
+
+<h2 id="closest">The closest vector: closest</h2>
+<p>
+A tensor field can hold several vectors per document, such as one embedding per chunk, with the type
+<code>tensor&lt;float&gt;(chunk{},x[384])</code>: a mapped dimension naming the vectors, and an indexed
+dimension holding each vector. A <a href="../reference/querying/yql.html#nearestneighbor">nearestNeighbor</a>
+search over such a field uses the closest of the document's vectors.
+<a href="../reference/ranking/rank-features.html#closest(name)">closest(<em>name</em>)</a> tells which one it was:
+a tensor with the mapped dimensions of the field, and a single cell with the value 1.0 at the closest vector.
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+closest(embedding)                                       # e.g. tensor<float>(chunk{}):{ 3: 1.0 }
+reduce(closest(embedding) * attribute(embedding), sum, chunk)   # the closest vector itself
+sum(closest(embedding) * attribute(chunk_quality))       # a per-chunk value for the closest chunk
+{% endhighlight %}</pre>
+<p>
+Here <code>attribute(chunk_quality)</code> is a <code>tensor&lt;float&gt;(chunk{})</code> attribute with a value per
+chunk. As the cell is 1.0, multiplying with another tensor with the same mapped dimension and summing selects
+that tensor's value for the closest vector. When the query has several <em>nearestNeighbor</em> items searching
+the same field, give each a <a href="../reference/querying/yql.html#label">label</a> and use
+<a href="../reference/ranking/rank-features.html#closest(name,label)">closest(<em>name</em>,<em>label</em>)</a>.
+</p>
+
+
+<h2 id="query-term-document-frequency">Query term statistics: queryTermDocumentFrequency</h2>
+<p>
+<a href="../reference/ranking/rank-features.html#queryTermDocumentFrequency(name)">queryTermDocumentFrequency(<em>F</em>)</a>
+gives the document frequency BM25 uses for each query term searching the index field <em>F</em>, as a
+<code>tensor&lt;float&gt;(term{})</code> labeled with the index of the term in the query (from 0). The
+document frequency is the number of documents containing the term, taken from the
+<a href="significance.html">significance model</a> when the query provides one, otherwise from the
+content node's index. Terms not searching <em>F</em> have no cell, and the other terms keep their index in the
+query.
+</p>
+<p>
+This is the input to the inverse document frequency (IDF) part of BM25, and is useful for debugging, or for
+custom text ranking functions such as
+<a href="https://github.com/vespa-engine/sample-apps/tree/master/examples/bm25f">BM25F</a>, which need the
+statistics of each term rather than a finished score.
+</p>
+
+
+<h2 id="tensors-from-attributes">Tensors from attributes</h2>
+<p>
+These features convert the value of an <a href="../content/attributes.html">attribute</a> to a tensor for each
+document, so that it can be combined with other tensors, typically one sent with the query. They do not depend
+on how the query matched. The attribute is given as <code>attribute(<em>name</em>)</code>. Building the tensor has
+a cost for each document ranked, so when a field is mostly used as a tensor, storing it as a
+<a href="../reference/schemas/schemas.html#tensor">tensor field</a> instead is faster.
+</p>
+
+<h3 id="tensorFromWeightedSet">tensorFromWeightedSet</h3>
+<p>
+<a href="../reference/ranking/rank-features.html#tensorFromWeightedSet(source,dimension)">tensorFromWeightedSet(<em>source</em>,<em>dimension</em>)</a>
+gives a <code>tensor&lt;double&gt;</code> with one mapped dimension, with a cell per key of a string or integer
+weighted set attribute, holding the weight. This is typically used to compute a dot product with a weighted set of
+interests sent with the query:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+sum(tensorFromWeightedSet(attribute(topics), topic) * query(user_topics))
+{% endhighlight %}</pre>
+<p>
+The source can also be a query parameter, <code>query(<em>name</em>)</code>, with a weighted set of the form
+<code>{key1:weight1,key2:weight2}</code>.
+</p>
+
+<h3 id="tensorFromLabels">tensorFromLabels</h3>
+<p>
+<a href="../reference/ranking/rank-features.html#tensorFromLabels(source,dimension)">tensorFromLabels(<em>source</em>,<em>dimension</em>)</a>
+gives a <code>tensor&lt;double&gt;</code> with one mapped dimension, with the value 1.0 for each value of a
+single-value or array attribute of strings or integers. Use it to look up the document's values in a tensor of
+weights:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+sum(tensorFromLabels(attribute(category), category) * query(category_boost))
+{% endhighlight %}</pre>
+<p>
+The source can also be a query parameter, <code>query(<em>name</em>)</code>, with values of the form
+<code>[value1 value2 value3]</code>.
+</p>
+
+<h3 id="tensorFromLabelsWithOffset">tensorFromLabelsWithOffset</h3>
+<p>
+<a href="../reference/ranking/rank-features.html#tensorFromLabelsWithOffset">tensorFromLabelsWithOffset(<em>attribute</em>,<em>label-dimension</em>,<em>offset-dimension</em>)</a>
+is like <em>tensorFromLabels</em> for an array attribute, but with a second mapped dimension holding the index
+of each value in the array, so it gives a <code>tensor&lt;float&gt;</code> with the value 1.0 per value and index.
+This lets you correlate the values of one array with those of another array populated in parallel, through
+their index. For example, with the arrays <code>tags</code> and <code>tag_scores</code> (as a
+<code>tensor&lt;float&gt;(i{})</code> attribute) populated in parallel, this gives the scores of the tags
+listed in the query:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+reduce(tensorFromLabelsWithOffset(attribute(tags), tag, i) * query(wanted_tags), sum, tag) *
+    attribute(tag_scores)
+{% endhighlight %}</pre>
+<p>
+This gives the index of a value from the document content, not from the query matching: it is not the same as
+knowing which element matched, see <a href="#plain-array-attributes">plain array attributes</a>. When the arrays
+belong together, an array of struct is usually a better model, as for <em>tensorFromStructs</em> below.
+</p>
+
+<h3 id="tensorFromStructs">tensorFromStructs</h3>
+<p>
+<a href="../reference/ranking/rank-features.html#tensorFromStructs(attribute,key,value,type)">tensorFromStructs(<em>attribute</em>,<em>key</em>,...,<em>value</em>,<em>type</em>)</a>
+converts an <code>array&lt;struct&gt;</code> attribute to a tensor: one mapped dimension per <em>key</em> struct
+field, named after it, and the cell values taken from the struct field <em>value</em>. The <em>type</em> is the
+cell type, <code>float</code> or <code>double</code>. With an array of struct <code>items</code> with the fields
+<code>name</code>, <code>region</code> and <code>price</code>:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+tensorFromStructs(attribute(items), name, price, float)          # tensor<float>(name{})
+tensorFromStructs(attribute(items), name, region, price, float)  # tensor<float>(name{},region{})
+sum(tensorFromStructs(attribute(items), name, price, float) * query(wanted_items))
+{% endhighlight %}</pre>
+<p>
+The application must make sure that each key, or combination of keys, occurs only once in the array.
 </p>
