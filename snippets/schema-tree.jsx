@@ -95,7 +95,9 @@ nav.vespa-tree .vespa-tree-types a { color: inherit; overflow-wrap: anywhere; }
 .vespa-tree-panel .vespa-tree-spacer { width: 1rem; display: inline-block; }
 .vespa-tree-panel .vespa-tree-active { font-weight: 700; color: var(--primary-light, inherit); }
 .vespa-tree-panel .vespa-tree-filter { box-sizing: border-box; width: 100%; margin: 0 0 0.5rem; padding: 0.3rem 0.5rem; font: inherit; font-family: var(--font-sans, inherit); border: 1px solid rgb(209 213 219); border-radius: 0.375rem; background: transparent; color: inherit; }
-.vespa-tree-panel .vespa-tree-filter:focus { outline: 2px solid rgb(156 163 175); outline-offset: 1px; }
+/* The focus ring is drawn inside the input: the Panel box scrolls, and clips anything
+   drawn outside its edges, and the input touches its left edge. */
+.vespa-tree-panel .vespa-tree-filter:focus { outline: none; border-color: rgb(107 114 128); box-shadow: inset 0 0 0 1px rgb(107 114 128); }
 .vespa-tree-panel .vespa-tree-none { font-family: var(--font-sans, inherit); color: rgb(107 114 128); }
 .vespa-tree-panel .vespa-tree-context { color: rgb(107 114 128); }
 .vespa-tree-panel mark.vespa-tree-match { background: rgb(254 240 138); color: inherit; border-radius: 2px; padding: 0; }
@@ -107,6 +109,7 @@ html.dark nav.vespa-tree ul ul { border-left-color: rgb(55 65 81) !important; }
 html.dark .vespa-tree-page { border-color: rgb(55 65 81); }
 html.dark nav.vespa-tree .vespa-tree-types { color: rgb(156 163 175); }
 html.dark .vespa-tree-panel .vespa-tree-filter { border-color: rgb(75 85 99); }
+html.dark .vespa-tree-panel .vespa-tree-filter:focus { border-color: rgb(156 163 175); box-shadow: inset 0 0 0 1px rgb(156 163 175); }
 html.dark .vespa-tree-panel mark.vespa-tree-match { background: rgb(113 63 18); }
 `;
 
