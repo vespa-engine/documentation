@@ -1,173 +1,82 @@
 // The tree of schema elements on the schema reference, with every element
-// linking to its section.
+// linking to its section. The page defines the tree; this file only draws it.
 //
-//   import { SchemaTree } from "/snippets/schema-tree.jsx";
+//   import { SchemaTree, SchemaElement, FieldType, SchemaTreePanel } from "/snippets/schema-tree.jsx";
 //
-//   <SchemaTree />                   the full outline, in the page
+//   <SchemaTree>
+//     <SchemaElement name="schema">
+//       <SchemaElement name="document">
+//         <SchemaElement name="field">
+//           <FieldType name="array<type>" href="#array" />
+//           <SchemaElement name="attribute" />
+//         </SchemaElement>
+//       </SchemaElement>
+//     </SchemaElement>
+//   </SchemaTree>
+//
 //   <Panel>
-//     <SchemaTree variant="panel" /> a compact tree in the right sidebar
+//     <SchemaTreePanel />
 //   </Panel>
 //
-// Both layouts read TREE below. Each line is an element name followed by
-// the anchor it links to. Two spaces of indentation per level. A line that
-// starts with "type " is a field type: the page shows those on one line.
+// SchemaTree draws the full outline in the page. SchemaTreePanel draws a
+// compact, collapsible copy of the same tree, for the right sidebar; it has
+// no children of its own and shows the tree that SchemaTree defines.
+//
+// SchemaElement  An element. name is shown; href is the section it links to
+//                and defaults to "#" followed by the name.
+// FieldType      A field type, with the same attributes. The page shows the
+//                field types of an element on one line.
 //
 // The styles are in the <style> element below, with plain class names,
 // because Mintlify only adds its Tailwind prefix to some class names.
 // not-prose keeps the site's list and link styles out of the tree.
 
-const TREE = `
-schema #schema
-  document #document
-    struct #struct
-      field #field
-        match #match
-    field #field
-      type array<type> #array
-      type bool #bool
-      type byte #byte
-      type double #double
-      type float #float
-      type int #int
-      type long #long
-      type map<key-type,value-type> #map
-      type position #position
-      type predicate #predicate
-      type raw #raw
-      type reference<document-type> #reference
-      type string #string
-      type struct-name #struct-name
-      type tensor(dimension-1,...,dimension-N) #tensor
-      type uri #uri
-      type weightedset<element-type> #weightedset
-      alias #alias
-      attribute #attribute
-        distance-metric #distance-metric
-      bolding #bolding
-      dictionary #dictionary
-      fast-search-map-field #fast-search-map-field
-      id #id
-      index #index
-        hnsw #hnsw
-      indexing #indexing
-      linguistics #linguistics
-      match #match
-      normalizing #normalizing
-      query-command #query-command
-      rank #rank
-      rank-type #rank-type
-      sorting #sorting
-      stemming #stemming
-      struct-field #struct-field
-        indexing #indexing
-        match #match
-        query-command #query-command
-        struct-field #struct-field
-        summary #summary
-        summary-to (deprecated) #summary-to
-      summary #summary
-      summary-to (deprecated) #summary-to
-      weight #weight
-      weightedset #weightedset-properties
-    compression #compression
-  index #index
-  field #field
-  fieldset #fieldset
-  rank-profile #rank-profile
-    diversity #diversity
-      attribute #diversity-attribute
-      min-groups #diversity-min-groups
-    match-phase #match-phase
-      attribute #match-phase-attribute
-      order #match-phase-order
-      total-max-hits #match-phase-total-max-hits
-      max-hits #match-phase-max-hits
-    first-phase #first-phase
-      total-keep-rank-count #total-keep-rank-count
-      keep-rank-count #keep-rank-count
-      rank-score-drop-limit #rank-score-drop-limit
-      expression #expression
-    second-phase #second-phase
-      expression #expression
-      rank-score-drop-limit #secondphase-rank-score-drop-limit
-      total-rerank-count #secondphase-total-rerank-count
-      rerank-count #secondphase-rerank-count
-    global-phase #global-phase
-      expression #expression
-      rerank-count #globalphase-rerank-count
-      rank-score-drop-limit #globalphase-rank-score-drop-limit
-    function [name] #function-rank
-    inputs #inputs
-    constants #constants
-    onnx-model #onnx-model
-    significance #significance
-    rank-properties #rank-properties
-    sort-features #sort-features
-    match-features #match-features
-    mutate #mutate
-      on-match #on-match
-      on-first-phase #on-first-phase
-      on-second-phase #on-second-phase
-      on-summary #on-summary
-    summary-features #summary-features
-    rank-features #rank-features
-    ignore-default-rank-features #ignore-default-rank-features
-    num-threads-per-search #num-threads-per-search
-    num-search-partitions #num-search-partitions
-    min-hits-per-thread #min-hits-per-thread
-    termwise-limit #termwise-limit
-    post-filter-threshold #post-filter-threshold
-    approximate-threshold #approximate-threshold
-    filter-first-threshold #filter-first-threshold
-    filter-first-exploration #filter-first-exploration
-    exploration-slack #exploration-slack
-    target-hits-max-adjustment-factor #target-hits-max-adjustment-factor
-    filter-threshold #filter-threshold
-    rank #rank
-      filter-threshold #rank-filter-threshold
-      element-gap #rank-element-gap
-    rank-type #rank-type
-    weakand #weakand
-      stopword-limit #weakand-stopword-limit
-      adjust-target #weakand-adjust-target
-      allow-drop-all #weakand-allow-drop-all
-    rank-profile (inner) #rank-profile
-  constant #constant
-  onnx-model #onnx-model
-  stemming #stemming
-  documentid #documentid
-  document-summary #document-summary
-    summary #summary
-  import field #import-field
-  raw-as-base64-in-summary #raw-as-base64-in-summary
-`;
+// These only mark up the tree. SchemaTree reads them and draws everything.
+// Code in this file must not refer to these two by name, as in
+// element.type === SchemaElement: Mintlify then drops the children of
+// SchemaTree from the page. Elements are recognized by function name instead.
+export const SchemaElement = () => null;
+export const FieldType = () => null;
 
-const parseTree = (text) => {
-  const root = { children: [] };
-  const stack = [{ depth: -1, node: root }];
-  let key = 0;
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    const depth = (line.length - line.trimStart().length) / 2;
-    let rest = line.trim();
-    const isType = rest.startsWith("type ");
-    if (isType) rest = rest.slice(5);
-    const hash = rest.lastIndexOf(" #");
-    const node = {
-      key: key++,
-      name: rest.slice(0, hash),
-      href: rest.slice(hash + 1),
-      isType,
-      children: [],
-    };
-    while (stack[stack.length - 1].depth >= depth) stack.pop();
-    stack[stack.length - 1].node.children.push(node);
-    stack.push({ depth, node });
-  }
-  return root.children;
+const asList = (children) => {
+  if (children === null || children === undefined || children === false) return [];
+  return Array.isArray(children) ? children.flat(Infinity) : [children];
 };
 
-const ROOTS = parseTree(TREE);
+const typeName = (element) =>
+  typeof element.type === "function" ? element.type.displayName || element.type.name || "" : "";
+
+// Mintlify wraps each component in the page in a boundary component whose
+// name prop is the component's name and whose only child is the component
+// itself. Look through that wrapper to the SchemaElement or FieldType.
+const unwrap = (element) => {
+  if (!element || typeof element !== "object" || !element.props) return null;
+  const name = typeName(element);
+  if (name === "SchemaElement" || name === "FieldType") return element;
+  const inner = asList(element.props.children).filter((child) => child && typeof child === "object");
+  if (inner.length === 1 && typeName(inner[0]) === element.props.name) return unwrap(inner[0]);
+  return null;
+};
+
+const isFieldType = (element) => typeName(element) === "FieldType";
+
+// Turn the SchemaElement and FieldType children into plain nodes. Keys follow
+// the order of the tree, so they stay the same from one render to the next.
+const readTree = (children) => {
+  let key = 0;
+  const read = (list) =>
+    asList(list)
+      .map(unwrap)
+      .filter((element) => element && element.props.name)
+      .map((element) => ({
+        key: key++,
+        name: element.props.name,
+        href: element.props.href || `#${element.props.name}`,
+        isType: isFieldType(element),
+        children: read(element.props.children),
+      }));
+  return read(children);
+};
 
 const STYLE = `
 .vespa-tree { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.85rem; line-height: 1.7; }
@@ -265,12 +174,12 @@ const flatten = (nodes, ancestors = [], out = []) => {
   return out;
 };
 
-const FLAT = flatten(ROOTS);
-const ENTRY = new Map(FLAT.map((entry) => [entry.node.key, entry]));
+const TreePanel = ({ roots }) => {
+  const FLAT = useMemo(() => flatten(roots), [roots]);
+  const ENTRY = useMemo(() => new Map(FLAT.map((entry) => [entry.node.key, entry])), [FLAT]);
 
-const TreePanel = () => {
   // schema and its direct children start open
-  const [open, setOpen] = useState(() => new Set([ROOTS[0].key]));
+  const [open, setOpen] = useState(() => new Set(roots.length ? [roots[0].key] : []));
   const [active, setActive] = useState(null);
 
   // Several tree nodes link to the same section, such as the three field
@@ -359,7 +268,7 @@ const TreePanel = () => {
     update();
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);
-  }, []);
+  }, [FLAT, ENTRY]);
 
   // Keep the marked element visible when the tree is taller than the sidebar.
   // The tree has no scroll area of its own: Mintlify's Panel box scrolls it.
@@ -381,7 +290,7 @@ const TreePanel = () => {
       <style>{STYLE}</style>
       <div className="vespa-tree-title">Schema elements</div>
       <ul>
-        {ROOTS.map((node) => (
+        {roots.map((node) => (
           <PanelNode key={node.key} node={node} open={open} toggle={toggle} active={active} select={select} />
         ))}
       </ul>
@@ -389,13 +298,35 @@ const TreePanel = () => {
   );
 };
 
-export const SchemaTree = ({ variant }) => {
-  if (variant === "panel") return <TreePanel />;
+// SchemaTree hands its tree to SchemaTreePanel through the window, since the
+// two sit in different places on the page.
+const TREE_EVENT = "vespa-schema-tree";
+
+// Show the tree that SchemaTree on the same page defines.
+export const SchemaTreePanel = () => {
+  const [roots, setRoots] = useState(null);
+  useEffect(() => {
+    const read = () => setRoots(window.vespaSchemaTree || null);
+    read();
+    window.addEventListener(TREE_EVENT, read);
+    return () => window.removeEventListener(TREE_EVENT, read);
+  }, []);
+  if (!roots || roots.length === 0) return null;
+  return <TreePanel roots={roots} />;
+};
+
+export const SchemaTree = ({ children }) => {
+  const roots = readTree(children);
+  const signature = JSON.stringify(roots);
+  useEffect(() => {
+    window.vespaSchemaTree = JSON.parse(signature);
+    window.dispatchEvent(new Event(TREE_EVENT));
+  }, [signature]);
   return (
     <nav className="not-prose vespa-tree vespa-tree-page" aria-label="Schema elements">
       <style>{STYLE}</style>
       <ul>
-        {ROOTS.map((node) => (
+        {roots.map((node) => (
           <PageNode key={node.key} node={node} />
         ))}
       </ul>
