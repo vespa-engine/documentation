@@ -94,10 +94,13 @@ The feature takes a <em>variant</em>, followed by named arguments that select th
 resulting tensor and which query items to include:
 </p>
 <pre>{% highlight vespa-ranking-expression %}
-labeled(bm25, label: l)                          # tensor<float>(l{}): bm25 score per label
-labeled(item, label: l)                          # tensor<float>(l{}): raw score, or 1.0, per label
-labeled(bm25, fields: f, label: l)               # tensor<float>(f{},l{}): per field and label
-labeled(bm25, field: body, elements: e, label: l) # tensor<float>(e{},l{}): per element of body and label
+labeled(bm25, label: l)                             # tensor<float>(l{}): bm25 score per label, in all fields
+labeled(item, label: l)                             # tensor<float>(l{}): raw score, or 1.0, per label
+labeled(bm25, fields: f, label: l)                  # tensor<float>(f{},l{}): per field and label
+labeled(bm25, field: body, elements: e, label: l)   # tensor<float>(e{},l{}): per element of body and label
+labeled(bm25, fields: f, elements: e, label: l)     # tensor<float>(e{},f{},l{}): per field, element and label
+labeled(item, field: chunks, elements: e, label: l) # the elements of chunks matched per label
+labeled(item, field: "-", label: l)                 # the scores of the labeled query operators
 {% endhighlight %}</pre>
 <p>The two variants decide what the cells hold:</p>
 <ul>
@@ -299,7 +302,9 @@ With <code>elements</code>, the scores are per element of array and map fields, 
   <li>With the <code>bm25</code> variant, each element is scored as a field of its own, using its own length
     and the average element length
     (<a href="../reference/ranking/rank-feature-configuration.html#bm25">averageElementLength</a> of
-    <code>bm25(<em>field</em>)</code>).</li>
+    <code>bm25(<em>field</em>)</code>). The element lengths come from the positions of the matches, so, as for
+    <a href="#elementwise-features">elementwise(bm25)</a>, the field does not need <em>enable-bm25</em>.
+    Without an <code>elements</code> dimension it does, as for <a href="bm25.html">bm25</a>.</li>
   <li>With the <code>item</code> variant, a labeled term in an indexed field gives a cell for each element it
     matched in, and a labeled <a href="../reference/querying/yql.html#sameelement">sameElement</a> for each
     element it matched. A <em>sameElement</em> can be labeled like any other operator:
@@ -353,6 +358,12 @@ The <a href="../reference/querying/yql.html#labeled">labeled</a> query operator 
 In the <em>labeled</em> rank feature it has the field name <code>-</code>, and element <code>0</code>.
 It is included when no <code>field</code> is given, or with <code>field: "-"</code>, and is never included
 by the <code>bm25</code> variant.
+</p>
+<p>
+A <a href="../reference/querying/yql.html#geolocation">geoLocation</a> searching a
+<a href="../reference/schemas/schemas.html#position">position</a> field is in that field, so use the name of the
+position field, as in <code>labeled(item, field: location, label: l)</code>, and not that of the attribute
+Vespa uses internally to search it.
 </p>
 
 
