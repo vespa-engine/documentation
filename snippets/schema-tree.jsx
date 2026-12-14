@@ -1,17 +1,17 @@
 // The tree of schema elements on the schema reference, with every element
 // linking to its section. The page defines the tree; this file only draws it.
 //
-//   import { SchemaTree, SchemaElement, FieldType, SchemaTreePanel } from "/snippets/schema-tree.jsx";
+//   import { SchemaTree, Item, FieldType, SchemaTreePanel } from "/snippets/schema-tree.jsx";
 //
 //   <SchemaTree>
-//     <SchemaElement name="schema">
-//       <SchemaElement name="document">
-//         <SchemaElement name="field">
+//     <Item name="schema">
+//       <Item name="document">
+//         <Item name="field">
 //           <FieldType name="array<type>" href="#array" />
-//           <SchemaElement name="attribute" />
-//         </SchemaElement>
-//       </SchemaElement>
-//     </SchemaElement>
+//           <Item name="attribute" />
+//         </Item>
+//       </Item>
+//     </Item>
 //   </SchemaTree>
 //
 //   <Panel>
@@ -22,10 +22,10 @@
 // compact, collapsible copy of the same tree, for the right sidebar; it has
 // no children of its own and shows the tree that SchemaTree defines.
 //
-// SchemaElement  An element. name is shown; href is the section it links to
-//                and defaults to "#" followed by the name.
-// FieldType      A field type, with the same attributes. The page shows the
-//                field types of an element on one line.
+// Item       A schema element. name is shown; href is the section it links
+//            to and defaults to "#" followed by the name.
+// FieldType  A field type, with the same attributes. The page shows the
+//            field types of an element on one line.
 //
 // The styles are in the <style> element below, with plain class names,
 // because Mintlify only adds its Tailwind prefix to some class names.
@@ -33,9 +33,9 @@
 
 // These only mark up the tree. SchemaTree reads them and draws everything.
 // Code in this file must not refer to these two by name, as in
-// element.type === SchemaElement: Mintlify then drops the children of
+// element.type === Item: Mintlify then drops the children of
 // SchemaTree from the page. Elements are recognized by function name instead.
-export const SchemaElement = () => null;
+export const Item = () => null;
 export const FieldType = () => null;
 
 const asList = (children) => {
@@ -48,11 +48,11 @@ const typeName = (element) =>
 
 // Mintlify wraps each component in the page in a boundary component whose
 // name prop is the component's name and whose only child is the component
-// itself. Look through that wrapper to the SchemaElement or FieldType.
+// itself. Look through that wrapper to the Item or FieldType.
 const unwrap = (element) => {
   if (!element || typeof element !== "object" || !element.props) return null;
   const name = typeName(element);
-  if (name === "SchemaElement" || name === "FieldType") return element;
+  if (name === "Item" || name === "FieldType") return element;
   const inner = asList(element.props.children).filter((child) => child && typeof child === "object");
   if (inner.length === 1 && typeName(inner[0]) === element.props.name) return unwrap(inner[0]);
   return null;
@@ -60,7 +60,7 @@ const unwrap = (element) => {
 
 const isFieldType = (element) => typeName(element) === "FieldType";
 
-// Turn the SchemaElement and FieldType children into plain nodes. Keys follow
+// Turn the Item and FieldType children into plain nodes. Keys follow
 // the order of the tree, so they stay the same from one render to the next.
 const readTree = (children) => {
   let key = 0;
