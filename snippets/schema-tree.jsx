@@ -220,7 +220,7 @@ const PageNode = ({ node }) => {
   );
 };
 
-const PanelNode = ({ node, open, toggle, active }) => {
+const PanelNode = ({ node, open, toggle, active, select }) => {
   const children = node.children.filter((child) => !child.isType);
   const isOpen = open.has(node.key);
   return (
@@ -237,13 +237,17 @@ const PanelNode = ({ node, open, toggle, active }) => {
       ) : (
         <span className="vespa-tree-spacer" />
       )}
-      <a href={node.href} className={active === node.key ? "vespa-tree-active" : undefined}>
+      <a
+        href={node.href}
+        className={active === node.key ? "vespa-tree-active" : undefined}
+        onClick={() => select(node.key)}
+      >
         {node.name}
       </a>
       {children.length > 0 && isOpen && (
         <ul>
           {children.map((child) => (
-            <PanelNode key={child.key} node={child} open={open} toggle={toggle} active={active} />
+            <PanelNode key={child.key} node={child} open={open} toggle={toggle} active={active} select={select} />
           ))}
         </ul>
       )}
@@ -262,11 +266,37 @@ const flatten = (nodes, ancestors = [], out = []) => {
 };
 
 const FLAT = flatten(ROOTS);
+const ENTRY = new Map(FLAT.map((entry) => [entry.node.key, entry]));
 
 const TreePanel = () => {
   // schema and its direct children start open
   const [open, setOpen] = useState(() => new Set([ROOTS[0].key]));
   const [active, setActive] = useState(null);
+
+  // Several tree nodes link to the same section, such as the three field
+  // nodes. Remember which one the reader clicked, so that one is marked and
+  // opened rather than the first one in the tree.
+  const clicked = useRef(null);
+  const activeKey = useRef(null);
+
+  const openPath = (entry) =>
+    setOpen((previous) => {
+      if (entry.ancestors.every((key) => previous.has(key))) return previous;
+      const next = new Set(previous);
+      entry.ancestors.forEach((key) => next.add(key));
+      return next;
+    });
+
+  const mark = (entry) => {
+    activeKey.current = entry ? entry.node.key : null;
+    setActive(activeKey.current);
+    if (entry) openPath(entry);
+  };
+
+  const select = (key) => {
+    clicked.current = key;
+    mark(ENTRY.get(key));
+  };
 
   const toggle = (key) =>
     setOpen((previous) => {
@@ -278,37 +308,53 @@ const TreePanel = () => {
 
   useEffect(() => {
     // Mark the element whose section the reader is in, and open its ancestors.
-    // Several tree nodes share an anchor; the first one in the tree wins.
-    const sections = [];
-    const seen = new Set();
+    // For a section that several nodes link to, prefer the node the reader
+    // clicked, then the node already marked, then the first one in the tree.
+    const byId = new Map();
     for (const entry of FLAT) {
       const id = decodeURIComponent(entry.node.href.slice(1));
-      if (seen.has(id)) continue;
-      const element = document.getElementById(id);
-      if (element) {
-        seen.add(id);
-        sections.push({ element, entry });
+      if (!byId.has(id)) {
+        const element = document.getElementById(id);
+        if (!element) continue;
+        // A section counts as reached when its top is at or above the point a
+        // link jumps it to: its scroll margin, which Mintlify sets to the
+        // height of the banner and navigation bar.
+        const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+        byId.set(id, { element, entries: [], limit: Math.max(margin, 100) + 8 });
       }
+      byId.get(id).entries.push(entry);
     }
+    const sections = [...byId.values()];
     const update = () => {
       let current = null;
       let best = -Infinity;
       for (const section of sections) {
         const top = section.element.getBoundingClientRect().top;
-        if (top <= 120 && top > best) {
+        if (top <= section.limit && top > best) {
           best = top;
-          current = section.entry;
+          current = section;
         }
       }
-      setActive(current ? current.node.key : null);
-      if (current) {
-        setOpen((previous) => {
-          if (current.ancestors.every((key) => previous.has(key))) return previous;
-          const next = new Set(previous);
-          current.ancestors.forEach((key) => next.add(key));
-          return next;
-        });
+      // Right after a click, keep the clicked node marked while its target is
+      // still near the top. Row anchors have no scroll margin, so a jump puts
+      // them above a heading that would otherwise count as further along.
+      const picked = clicked.current !== null && ENTRY.get(clicked.current);
+      if (picked) {
+        const section = byId.get(decodeURIComponent(picked.node.href.slice(1)));
+        const top = section ? section.element.getBoundingClientRect().top : -Infinity;
+        if (top > -40 && top <= section.limit) {
+          if (activeKey.current !== clicked.current) mark(picked);
+          return;
+        }
       }
+      if (!current) return mark(null);
+      const keys = current.entries.map((entry) => entry.node.key);
+      const key = keys.includes(clicked.current)
+        ? clicked.current
+        : keys.includes(activeKey.current)
+          ? activeKey.current
+          : keys[0];
+      if (key !== activeKey.current) mark(ENTRY.get(key));
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
@@ -336,7 +382,7 @@ const TreePanel = () => {
       <div className="vespa-tree-title">Schema elements</div>
       <ul>
         {ROOTS.map((node) => (
-          <PanelNode key={node.key} node={node} open={open} toggle={toggle} active={active} />
+          <PanelNode key={node.key} node={node} open={open} toggle={toggle} active={active} select={select} />
         ))}
       </ul>
     </nav>
