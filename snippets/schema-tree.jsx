@@ -27,6 +27,19 @@
 // FieldType  A field type, with the same attributes. Field types are not
 //            shown in the trees; the sidebar filter finds them.
 //
+// An Item can also have occurs: how many times the element can appear in its
+// parent, written 0-1, 0-n, 1 or 1-n. ElementSummary shows it.
+//
+// ElementSummary sits at the top of an element's section and summarizes the
+// element from the tree: where it sits, what it can be in and what it can
+// contain. Its children, if any, say what changing the element costs.
+//
+//   <ElementSummary name="attribute">
+//   Adding or removing an attribute needs a restart.
+//   </ElementSummary>
+//
+// name is the section's anchor, as in an Item's href without the "#".
+//
 // The styles are in the <style> element below, with plain class names,
 // because Mintlify only adds its Tailwind prefix to some class names.
 // not-prose keeps the site's list and link styles out of the tree.
@@ -72,6 +85,7 @@ const readTree = (children) => {
         key: key++,
         name: element.props.name,
         href: element.props.href || `#${element.props.name}`,
+        occurs: element.props.occurs || "",
         isType: isFieldType(element),
         children: read(element.props.children),
       }));
@@ -103,6 +117,22 @@ nav.vespa-tree a:hover { text-decoration: underline; }
 /* Below the width where Mintlify shows a right sidebar, it puts the Panel at the top of
    the page instead. The page has the full tree further down, so leave the Panel out. */
 @media (max-width: 1279px) { nav.vespa-tree-panel { display: none; } }
+.vespa-summary { margin: 0.75rem 0 1.25rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background: rgb(249 250 251); font-size: 0.875rem; line-height: 1.6; }
+.vespa-summary .vespa-summary-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; color: rgb(107 114 128); }
+.vespa-summary .vespa-summary-path a { color: inherit; }
+.vespa-summary dl { display: grid; grid-template-columns: max-content 1fr; column-gap: 1rem; row-gap: 0.35rem; margin: 0.5rem 0 0; }
+.vespa-summary dt { color: rgb(107 114 128); font-weight: 600; }
+.vespa-summary dd { margin: 0; min-width: 0; }
+.vespa-summary .vespa-summary-links { display: flex; flex-wrap: wrap; column-gap: 0.9rem; row-gap: 0.1rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; }
+.vespa-summary .vespa-summary-occurs { color: rgb(156 163 175); margin-left: 0.25rem; }
+.vespa-summary a { text-decoration: none; border-bottom: none !important; }
+.vespa-summary a:hover { text-decoration: underline; }
+.vespa-summary dd p, .vespa-summary dd [data-as="p"] { margin: 0 !important; }
+.vespa-summary .vespa-summary-changes a { text-decoration: underline; text-underline-offset: 2px; }
+.vespa-summary .vespa-summary-changes code { font-size: 0.8em; }
+html.dark .vespa-summary { background: rgb(255 255 255 / 0.04); }
+html.dark .vespa-summary .vespa-summary-path, html.dark .vespa-summary dt { color: rgb(156 163 175); }
+html.dark .vespa-summary .vespa-summary-occurs { color: rgb(107 114 128); }
 html.dark nav.vespa-tree ul ul { border-left-color: rgb(55 65 81) !important; }
 html.dark .vespa-tree-page { border-color: rgb(55 65 81); }
 html.dark .vespa-tree-panel .vespa-tree-filter { border-color: rgb(75 85 99); }
@@ -415,5 +445,86 @@ export const SchemaTree = ({ children }) => {
         ))}
       </ul>
     </nav>
+  );
+};
+
+// Every place in the tree whose href is the given one, with its ancestors.
+const findPlaces = (nodes, href, ancestors = [], out = []) => {
+  for (const node of nodes) {
+    if (node.isType) continue;
+    if (node.href === href) out.push({ node, ancestors });
+    findPlaces(node.children, href, [...ancestors, node], out);
+  }
+  return out;
+};
+
+const uniqueByHref = (nodes) => {
+  const seen = new Set();
+  return nodes.filter((node) => (seen.has(node.href) ? false : seen.add(node.href)));
+};
+
+// A summary of one element, read from the tree on the same page.
+export const ElementSummary = ({ name, children }) => {
+  const [roots, setRoots] = useState(null);
+  useEffect(() => {
+    const read = () => setRoots(window.vespaSchemaTree || null);
+    read();
+    window.addEventListener(TREE_EVENT, read);
+    return () => window.removeEventListener(TREE_EVENT, read);
+  }, []);
+  const places = roots ? findPlaces(roots, `#${name}`) : [];
+  const parents = uniqueByHref(places.map((place) => place.ancestors[place.ancestors.length - 1]).filter(Boolean));
+  // The place with the most children first, so its order wins.
+  const byChildren = [...places].sort((a, b) => b.node.children.length - a.node.children.length);
+  const contains = uniqueByHref(byChildren.flatMap((place) => place.node.children.filter((child) => !child.isType)));
+  const hasChanges = asList(children).length > 0;
+  return (
+    <div className="not-prose vespa-summary">
+      <style>{STYLE}</style>
+      {places.map((place) => (
+        <div key={place.node.key} className="vespa-summary-path">
+          {place.ancestors.map((ancestor) => (
+            <span key={ancestor.key}>
+              <a href={ancestor.href}>{ancestor.name}</a>
+              {" › "}
+            </span>
+          ))}
+          <strong>{place.node.name}</strong>
+        </div>
+      ))}
+      <dl>
+        {parents.length > 0 && (
+          <>
+            <dt>In</dt>
+            <dd className="vespa-summary-links">
+              {parents.map((parent) => (
+                <a key={parent.key} href={parent.href}>
+                  {parent.name}
+                </a>
+              ))}
+            </dd>
+          </>
+        )}
+        {contains.length > 0 && (
+          <>
+            <dt>Contains</dt>
+            <dd className="vespa-summary-links">
+              {contains.map((child) => (
+                <span key={child.key}>
+                  <a href={child.href}>{child.name}</a>
+                  {child.occurs && <span className="vespa-summary-occurs">{child.occurs.replace("-", "–")}</span>}
+                </span>
+              ))}
+            </dd>
+          </>
+        )}
+        {hasChanges && (
+          <>
+            <dt>Changes</dt>
+            <dd className="vespa-summary-changes">{children}</dd>
+          </>
+        )}
+      </dl>
+    </div>
   );
 };
