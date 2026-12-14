@@ -94,12 +94,20 @@ nav.vespa-tree .vespa-tree-types a { color: inherit; overflow-wrap: anywhere; }
 .vespa-tree-panel button { all: unset; cursor: pointer; width: 1rem; display: inline-block; color: rgb(156 163 175); }
 .vespa-tree-panel .vespa-tree-spacer { width: 1rem; display: inline-block; }
 .vespa-tree-panel .vespa-tree-active { font-weight: 700; color: var(--primary-light, inherit); }
+.vespa-tree-panel .vespa-tree-filter { box-sizing: border-box; width: 100%; margin: 0 0 0.5rem; padding: 0.3rem 0.5rem; font: inherit; font-family: var(--font-sans, inherit); border: 1px solid rgb(209 213 219); border-radius: 0.375rem; background: transparent; color: inherit; }
+.vespa-tree-panel .vespa-tree-filter:focus { outline: 2px solid rgb(156 163 175); outline-offset: 1px; }
+.vespa-tree-panel .vespa-tree-none { font-family: var(--font-sans, inherit); color: rgb(107 114 128); }
+.vespa-tree-panel .vespa-tree-context { color: rgb(107 114 128); }
+.vespa-tree-panel mark.vespa-tree-match { background: rgb(254 240 138); color: inherit; border-radius: 2px; padding: 0; }
+.vespa-tree-panel .vespa-tree-type { color: rgb(107 114 128); font-style: italic; }
 /* Below the width where Mintlify shows a right sidebar, it puts the Panel at the top of
    the page instead. The page has the full tree further down, so leave the Panel out. */
 @media (max-width: 1279px) { nav.vespa-tree-panel { display: none; } }
 html.dark nav.vespa-tree ul ul { border-left-color: rgb(55 65 81) !important; }
 html.dark .vespa-tree-page { border-color: rgb(55 65 81); }
 html.dark nav.vespa-tree .vespa-tree-types { color: rgb(156 163 175); }
+html.dark .vespa-tree-panel .vespa-tree-filter { border-color: rgb(75 85 99); }
+html.dark .vespa-tree-panel mark.vespa-tree-match { background: rgb(113 63 18); }
 `;
 
 const PageNode = ({ node }) => {
@@ -129,12 +137,36 @@ const PageNode = ({ node }) => {
   );
 };
 
-const PanelNode = ({ node, open, toggle, active, select }) => {
-  const children = node.children.filter((child) => !child.isType);
-  const isOpen = open.has(node.key);
+// The name with the part that matches the filter marked.
+const highlight = (name, query) => {
+  const at = query ? name.toLowerCase().indexOf(query) : -1;
+  if (at < 0) return name;
+  return [
+    name.slice(0, at),
+    <mark key="match" className="vespa-tree-match">
+      {name.slice(at, at + query.length)}
+    </mark>,
+    name.slice(at + query.length),
+  ];
+};
+
+// filter is null, or the query and the keys of the nodes to show: the ones
+// that match and their ancestors. While filtering, every shown branch is
+// open, and field types are shown too, so they can be found.
+const PanelNode = ({ node, open, toggle, active, select, filter }) => {
+  const children = filter
+    ? node.children.filter((child) => filter.shown.has(child.key))
+    : node.children.filter((child) => !child.isType);
+  const isOpen = filter ? children.length > 0 : open.has(node.key);
+  const isContext = filter && !node.name.toLowerCase().includes(filter.query);
+  const classes = [
+    active === node.key ? "vespa-tree-active" : "",
+    isContext ? "vespa-tree-context" : "",
+    node.isType ? "vespa-tree-type" : "",
+  ].filter(Boolean).join(" ");
   return (
     <li>
-      {children.length > 0 ? (
+      {children.length > 0 && !filter ? (
         <button
           type="button"
           aria-expanded={isOpen}
@@ -146,17 +178,21 @@ const PanelNode = ({ node, open, toggle, active, select }) => {
       ) : (
         <span className="vespa-tree-spacer" />
       )}
-      <a
-        href={node.href}
-        className={active === node.key ? "vespa-tree-active" : undefined}
-        onClick={() => select(node.key)}
-      >
-        {node.name}
+      <a href={node.href} className={classes || undefined} onClick={() => select(node.key)}>
+        {filter ? highlight(node.name, filter.query) : node.name}
       </a>
       {children.length > 0 && isOpen && (
         <ul>
           {children.map((child) => (
-            <PanelNode key={child.key} node={child} open={open} toggle={toggle} active={active} select={select} />
+            <PanelNode
+              key={child.key}
+              node={child}
+              open={open}
+              toggle={toggle}
+              active={active}
+              select={select}
+              filter={filter}
+            />
           ))}
         </ul>
       )}
@@ -174,9 +210,32 @@ const flatten = (nodes, ancestors = [], out = []) => {
   return out;
 };
 
+// Every node, field types included, with its ancestors, for the filter.
+const flattenAll = (nodes, ancestors = [], out = []) => {
+  for (const node of nodes) {
+    out.push({ node, ancestors });
+    flattenAll(node.children, [...ancestors, node.key], out);
+  }
+  return out;
+};
+
 const TreePanel = ({ roots }) => {
   const FLAT = useMemo(() => flatten(roots), [roots]);
   const ENTRY = useMemo(() => new Map(FLAT.map((entry) => [entry.node.key, entry])), [FLAT]);
+
+  const ALL = useMemo(() => flattenAll(roots), [roots]);
+  const [query, setQuery] = useState("");
+  const filter = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    const matches = ALL.filter((entry) => entry.node.name.toLowerCase().includes(q));
+    const shown = new Set();
+    for (const entry of matches) {
+      shown.add(entry.node.key);
+      entry.ancestors.forEach((key) => shown.add(key));
+    }
+    return { query: q, shown, matches };
+  }, [ALL, query]);
 
   // schema and its direct children start open
   const [open, setOpen] = useState(() => new Set(roots.length ? [roots[0].key] : []));
@@ -203,8 +262,21 @@ const TreePanel = ({ roots }) => {
   };
 
   const select = (key) => {
+    const entry = ENTRY.get(key);
+    if (!entry) return; // a field type: just follow the link
     clicked.current = key;
-    mark(ENTRY.get(key));
+    mark(entry);
+  };
+
+  const onFilterKey = (event) => {
+    if (event.key === "Escape") {
+      setQuery("");
+    } else if (event.key === "Enter" && filter && filter.matches.length > 0) {
+      event.preventDefault();
+      const first = filter.matches[0].node;
+      select(first.key);
+      window.location.hash = first.href;
+    }
   };
 
   const toggle = (key) =>
@@ -289,11 +361,34 @@ const TreePanel = ({ roots }) => {
     <nav ref={navRef} className="not-prose vespa-tree vespa-tree-panel" aria-label="Schema elements">
       <style>{STYLE}</style>
       <div className="vespa-tree-title">Schema elements</div>
-      <ul>
-        {roots.map((node) => (
-          <PanelNode key={node.key} node={node} open={open} toggle={toggle} active={active} select={select} />
-        ))}
-      </ul>
+      <input
+        type="search"
+        className="vespa-tree-filter"
+        placeholder="Filter elements"
+        aria-label="Filter schema elements"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={onFilterKey}
+      />
+      {filter && filter.matches.length === 0 ? (
+        <div className="vespa-tree-none">No matching elements</div>
+      ) : (
+        <ul>
+          {roots
+            .filter((node) => !filter || filter.shown.has(node.key))
+            .map((node) => (
+              <PanelNode
+                key={node.key}
+                node={node}
+                open={open}
+                toggle={toggle}
+                active={active}
+                select={select}
+                filter={filter}
+              />
+            ))}
+        </ul>
+      )}
     </nav>
   );
 };
