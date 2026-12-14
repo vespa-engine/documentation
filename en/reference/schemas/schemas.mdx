@@ -1090,32 +1090,23 @@ compression {
 
 The body of a compression specification is optional and may contain:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>type</td>
-      <td>Zero to one</td>
-      <td><a id="type" />**LZ4** is the only valid compression method.</td>
-    </tr>
-    <tr>
-      <td>level</td>
-      <td>Zero to one</td>
-      <td><a id="level" />Enable compression. LZ4 is linear and 9 means HC(high compression)</td>
-    </tr>
-    <tr>
-      <td>threshold</td>
-      <td>Zero to one</td>
-      <td><a id="threshold" /> A percentage (multiplied by 100) giving the maximum size that compressed data can have to keep the compressed value. If the resulting compressed data is higher than this, the document will be stored uncompressed. The default value is 95.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="type" occurrence="Zero to one" id="type">
+
+**LZ4** is the only valid compression method.
+
+</Entry>
+
+<Entry name="level" occurrence="Zero to one" id="level">
+
+Enable compression. LZ4 is linear and 9 means HC(high compression)
+
+</Entry>
+
+<Entry name="threshold" occurrence="Zero to one" id="threshold">
+
+A percentage (multiplied by 100) giving the maximum size that compressed data can have to keep the compressed value. If the resulting compressed data is higher than this, the document will be stored uncompressed. The default value is 95.
+
+</Entry>
 
 ## rank-profile
 
@@ -1228,160 +1219,6 @@ The body of a rank-profile may contain:
       <td>The [rank features](/en/reference/ranking/rank-features) to be dumped when using the query-argument [rankfeatures](/en/reference/api/query#ranking.listfeatures).</td>
     </tr>
     <tr>
-      <td>ignore-default-rank-features</td>
-      <td>Zero or one</td>
-      <td><a id="ignore-default-rank-features" /> Do not dump the default set of rank features, only those explicitly specified with the [rank-features](#rank-features) command.</td>
-    </tr>
-    <tr>
-      <td>num-threads-per-search</td>
-      <td>Zero or one</td>
-      <td><a id="num-threads-per-search" /> Overrides the global [persearch](/en/reference/applications/services/content#requestthreads-persearch) threads to a **lower** value.</td>
-    </tr>
-    <tr>
-      <td>min-hits-per-thread</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="min-hits-per-thread" />
-
-After estimating the number of hits for a query prior to query evaluation, this number is used to decide how many threads to use for the query.
-
-<code>num_treads = min([num-threads-per-search](#num-threads-per-search), estimated_hits / min-hits-per-thread)</code>
-
-The current default is 1. If you suspect the fixed cost per thread is too high, increasing this number might be a good idea. Especially if most of your queries are cheap, but you have increased the [num-threads-per-search](#num-threads-per-search) in order to reduce latency for your costly queries covering a lot of documents. The default might change, or the optimal value might be adaptive rendering overrides ignored or counterproductive.
-
-</td>
-    </tr>
-    <tr>
-      <td>num-search-partitions</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="num-search-partitions" />
-
-The number of logical partitions in which the corpus is divided on a search node. By default, this is the same as [num-threads-per-search](#num-threads-per-search). A partition is the smallest unit a search thread will handle. If you have a locality in time when searching and feeding documents, you might want to split it into more, smaller partitions. That way, you avoid that one costly partition leaves some threads idle while others are working hard.
-
-If you have 8 threads per search, you might have 10x as many partitions at 80 reducing max skew with a similar factor. Note that a value of zero turns on adaptive partitioning which tries to solve this optimally.
-
-<Note>
-**Note:**
-
-If `num-search-partitions` is set to 0 (work sharing is enabled), make sure `termwise-limit` is set to 1.0 (termwise evaluation is disabled). This is to avoid redoing termwise evaluation when work is passed from one thread to another.
-</Note>
-
-</td>
-    </tr>
-    <tr>
-      <td>termwise-limit</td>
-      <td>Zero or one</td>
-      <td><a id="termwise-limit" /> If estimated number of hits &gt; corpus \* termwise-limit, it will prune candidates with a CPU cache-friendly [TAAT](/en/performance/feature-tuning#hybrid-taat-daat) with the terms not needed for ranking, prior to doing [DAAT](/en/performance/feature-tuning#hybrid-taat-daat). Current default is 1.0 which turns it off. A value between 0.05 and 0.20 can be a good starting point. This is particularly useful if you have many weak filters. Note that this is a manual override. The default might change, or the optimal value might be adaptive rendering overrides ignored or counterproductive.</td>
-    </tr>
-    <tr>
-      <td>post-filter-threshold</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="post-filter-threshold" />
-
-Threshold value (in the range \[0.0, 1.0\]) deciding if a query with an approximate [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) operator combined with filters is evaluated using post-filtering instead of the default filtering. Post-filtering is chosen when the estimated filter hit ratio of the query is _larger_ than this threshold. The default value is 1.0, which disables post-filtering. See [Controlling the filtering behavior with approximate nearest neighbor search](https://blog.vespa.ai/constrained-approximate-nearest-neighbor-search/#controlling-the-filtering-behavior-with-approximate-nearest-neighbor-search) for more details.
-
-With post-filtering the [totalTargetHits](/en/reference/querying/yql#totaltargethits) value used when searching the HNSW index is auto-adjusted in an effort to expose the node's share of _totalTargetHits_ hits to first-phase ranking after post-filtering has been applied. The following formula is used:
-
-```txt
-    adjustedTargetHits = min(targetHits / estimatedFilterHitRatio, targetHits * targetHitsMaxAdjustmentFactor).
-```
-
-Use [target-hits-max-adjustment-factor](#target-hits-max-adjustment-factor) to control the upper bound of the adjusted _targetHits_.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-</td>
-    </tr>
-    <tr>
-      <td>approximate-threshold</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="approximate-threshold" />
-
-Threshold value (in the range \[0.0, 1.0\]) deciding if a query with an approximate [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) operator combined with filters is evaluated by searching the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with filtering, or performing an [exact nearest neighbor search](/en/querying/nearest-neighbor-search) with pre-filtering. The fallback to exact search is chosen when the estimated filter hit ratio of the query is _less_ than this threshold. The default value is 0.02. See [Controlling the filtering behavior with approximate nearest neighbor search](https://blog.vespa.ai/constrained-approximate-nearest-neighbor-search/#controlling-the-filtering-behavior-with-approximate-nearest-neighbor-search) for more details.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-</td>
-    </tr>
-    <tr>
-      <td>filter-first-threshold</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="filter-first-threshold" />
-
-Threshold value (in the range \[0.0, 1.0\]) deciding if the filter is checked before computing a distance (_filter-first heuristic_) while searching the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with filtering. This improves the response time at low hit ratios but causes a dip in recall. The heuristic is used when the estimated filter hit ratio of the query is _less_ than this threshold. The default value is 0.2.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-</td>
-    </tr>
-    <tr>
-      <td>filter-first-exploration</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="filter-first-exploration" />
-
-Value (in the range \[0.0, 1.0\]) specifying how aggressively the filter-first heuristic explores the graph when searching the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with filtering. A higher value means that the graph is explored more aggressively and improves the recall at the cost of the response time. The default value is 0.01.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-</td>
-    </tr>
-    <tr>
-      <td>exploration-slack</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="exploration-slack" />
-
-Value (in the range \[0.0, 1.0\]) specifying slack to delay the termination of the search of the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with or without filtering. A higher value means that more of the graph is explored and improves the recall at the cost of the response time. The default value is 0.0.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-</td>
-    </tr>
-    <tr>
-      <td>target-hits-max-adjustment-factor</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="target-hits-max-adjustment-factor" />
-
-Value (in the range \[1.0, inf\]) used to control the auto-adjustment of [totalTargetHits](/en/reference/querying/yql#totaltargethits) used when evaluating an approximate [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) operator with post-filtering. The default value is 20.0.
-
-Setting this value to 1.0 disables auto-adjustment of _targetHits_. See [post-filter-threshold](#post-filter-threshold) for more details.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-</td>
-    </tr>
-    <tr>
-      <td>filter-threshold</td>
-      <td>Zero or one</td>
-      <td>
-
-<a id="filter-threshold" />
-
-The threshold value (in the range \[0.0, 1.0\]) deciding when matching in _index_ fields should be treated as filters. This happens for query terms with [estimated hit ratios](/en/learn/glossary#estimated-hit-ratio) (in the range \[0.0, 1.0\]) that are above the _filter-threshold_. Use this to optimize query performance when searching large text [index](/en/basics/schemas#document-fields) fields, by allowing a per query combination of [rank: filter](#filter) and [rank: normal](#normal) behavior. This parameter can be overridden per _index_ field, see [field-level filter-threshold](#rank-filter-threshold) for a more detailed description with tradeoffs.
-
-In testing with various text datasets (e.g., Wikipedia), a _filter-threshold_ setting of 0.05 has been shown to be a good starting point. See [Tuning query performance for lexical search](/en/performance/feature-tuning#tuning-query-performance-for-lexical-search) for more details.
-
-This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
-
-Use the [ranking.matching.filterThreshold](/en/reference/api/query#ranking.matching.filterThreshold) query parameter to override this value.
-
-</td>
-    </tr>
-    <tr>
       <td>[rank](#rank)</td>
       <td>Zero or more</td>
       <td>Specify rank settings of a field in this profile.</td>
@@ -1400,16 +1237,129 @@ Use the [ranking.matching.filterThreshold](/en/reference/api/query#ranking.match
       <td>[rank-profile (inner)](#rank-profile)</td>
       <td>Zero or more</td>
       <td>
-
 An inner rank profile, useful for grouping related profiles, especially when defined in separate .profile files. This behaves just like a top level rank profile, except that:
-
 - The full name of the profile to use in queries will be `containing-profile-name.inner-profile-name`.
 - The profile must explicitly inherit the containing profile.
-
 </td>
     </tr>
   </tbody>
 </table>
+
+### Rank profile settings
+
+These settings are set directly in the rank profile.
+
+<Entry name="ignore-default-rank-features" occurrence="Zero or one" id="ignore-default-rank-features">
+
+Do not dump the default set of rank features, only those explicitly specified with the [rank-features](#rank-features) command.
+
+</Entry>
+
+<Entry name="num-threads-per-search" occurrence="Zero or one" id="num-threads-per-search">
+
+Overrides the global [persearch](/en/reference/applications/services/content#requestthreads-persearch) threads to a **lower** value.
+
+</Entry>
+
+<Entry name="min-hits-per-thread" occurrence="Zero or one" id="min-hits-per-thread">
+
+After estimating the number of hits for a query prior to query evaluation, this number is used to decide how many threads to use for the query.
+
+<code>num_treads = min([num-threads-per-search](#num-threads-per-search), estimated_hits / min-hits-per-thread)</code>
+
+The current default is 1. If you suspect the fixed cost per thread is too high, increasing this number might be a good idea. Especially if most of your queries are cheap, but you have increased the [num-threads-per-search](#num-threads-per-search) in order to reduce latency for your costly queries covering a lot of documents. The default might change, or the optimal value might be adaptive rendering overrides ignored or counterproductive.
+
+</Entry>
+
+<Entry name="num-search-partitions" occurrence="Zero or one" id="num-search-partitions">
+
+The number of logical partitions in which the corpus is divided on a search node. By default, this is the same as [num-threads-per-search](#num-threads-per-search). A partition is the smallest unit a search thread will handle. If you have a locality in time when searching and feeding documents, you might want to split it into more, smaller partitions. That way, you avoid that one costly partition leaves some threads idle while others are working hard.
+
+If you have 8 threads per search, you might have 10x as many partitions at 80 reducing max skew with a similar factor. Note that a value of zero turns on adaptive partitioning which tries to solve this optimally.
+
+<Note>
+**Note:**
+
+If `num-search-partitions` is set to 0 (work sharing is enabled), make sure `termwise-limit` is set to 1.0 (termwise evaluation is disabled). This is to avoid redoing termwise evaluation when work is passed from one thread to another.
+</Note>
+
+</Entry>
+
+<Entry name="termwise-limit" occurrence="Zero or one" id="termwise-limit">
+
+If estimated number of hits &gt; corpus \* termwise-limit, it will prune candidates with a CPU cache-friendly [TAAT](/en/performance/feature-tuning#hybrid-taat-daat) with the terms not needed for ranking, prior to doing [DAAT](/en/performance/feature-tuning#hybrid-taat-daat). Current default is 1.0 which turns it off. A value between 0.05 and 0.20 can be a good starting point. This is particularly useful if you have many weak filters. Note that this is a manual override. The default might change, or the optimal value might be adaptive rendering overrides ignored or counterproductive.
+
+</Entry>
+
+<Entry name="post-filter-threshold" occurrence="Zero or one" id="post-filter-threshold">
+
+Threshold value (in the range \[0.0, 1.0\]) deciding if a query with an approximate [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) operator combined with filters is evaluated using post-filtering instead of the default filtering. Post-filtering is chosen when the estimated filter hit ratio of the query is _larger_ than this threshold. The default value is 1.0, which disables post-filtering. See [Controlling the filtering behavior with approximate nearest neighbor search](https://blog.vespa.ai/constrained-approximate-nearest-neighbor-search/#controlling-the-filtering-behavior-with-approximate-nearest-neighbor-search) for more details.
+
+With post-filtering the [totalTargetHits](/en/reference/querying/yql#totaltargethits) value used when searching the HNSW index is auto-adjusted in an effort to expose the node's share of _totalTargetHits_ hits to first-phase ranking after post-filtering has been applied. The following formula is used:
+
+```txt
+    adjustedTargetHits = min(targetHits / estimatedFilterHitRatio, targetHits * targetHitsMaxAdjustmentFactor).
+```
+
+Use [target-hits-max-adjustment-factor](#target-hits-max-adjustment-factor) to control the upper bound of the adjusted _targetHits_.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+</Entry>
+
+<Entry name="approximate-threshold" occurrence="Zero or one" id="approximate-threshold">
+
+Threshold value (in the range \[0.0, 1.0\]) deciding if a query with an approximate [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) operator combined with filters is evaluated by searching the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with filtering, or performing an [exact nearest neighbor search](/en/querying/nearest-neighbor-search) with pre-filtering. The fallback to exact search is chosen when the estimated filter hit ratio of the query is _less_ than this threshold. The default value is 0.02. See [Controlling the filtering behavior with approximate nearest neighbor search](https://blog.vespa.ai/constrained-approximate-nearest-neighbor-search/#controlling-the-filtering-behavior-with-approximate-nearest-neighbor-search) for more details.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+</Entry>
+
+<Entry name="filter-first-threshold" occurrence="Zero or one" id="filter-first-threshold">
+
+Threshold value (in the range \[0.0, 1.0\]) deciding if the filter is checked before computing a distance (_filter-first heuristic_) while searching the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with filtering. This improves the response time at low hit ratios but causes a dip in recall. The heuristic is used when the estimated filter hit ratio of the query is _less_ than this threshold. The default value is 0.2.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+</Entry>
+
+<Entry name="filter-first-exploration" occurrence="Zero or one" id="filter-first-exploration">
+
+Value (in the range \[0.0, 1.0\]) specifying how aggressively the filter-first heuristic explores the graph when searching the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with filtering. A higher value means that the graph is explored more aggressively and improves the recall at the cost of the response time. The default value is 0.01.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+</Entry>
+
+<Entry name="exploration-slack" occurrence="Zero or one" id="exploration-slack">
+
+Value (in the range \[0.0, 1.0\]) specifying slack to delay the termination of the search of the [HNSW](/en/reference/schemas/schemas#index-hnsw) graph for approximate neighbors with or without filtering. A higher value means that more of the graph is explored and improves the recall at the cost of the response time. The default value is 0.0.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+</Entry>
+
+<Entry name="target-hits-max-adjustment-factor" occurrence="Zero or one" id="target-hits-max-adjustment-factor">
+
+Value (in the range \[1.0, inf\]) used to control the auto-adjustment of [totalTargetHits](/en/reference/querying/yql#totaltargethits) used when evaluating an approximate [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) operator with post-filtering. The default value is 20.0.
+
+Setting this value to 1.0 disables auto-adjustment of _targetHits_. See [post-filter-threshold](#post-filter-threshold) for more details.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+</Entry>
+
+<Entry name="filter-threshold" occurrence="Zero or one" id="filter-threshold">
+
+The threshold value (in the range \[0.0, 1.0\]) deciding when matching in _index_ fields should be treated as filters. This happens for query terms with [estimated hit ratios](/en/learn/glossary#estimated-hit-ratio) (in the range \[0.0, 1.0\]) that are above the _filter-threshold_. Use this to optimize query performance when searching large text [index](/en/basics/schemas#document-fields) fields, by allowing a per query combination of [rank: filter](#filter) and [rank: normal](#normal) behavior. This parameter can be overridden per _index_ field, see [field-level filter-threshold](#rank-filter-threshold) for a more detailed description with tradeoffs.
+
+In testing with various text datasets (e.g., Wikipedia), a _filter-threshold_ setting of 0.05 has been shown to be a good starting point. See [Tuning query performance for lexical search](/en/performance/feature-tuning#tuning-query-performance-for-lexical-search) for more details.
+
+This parameter has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
+
+Use the [ranking.matching.filterThreshold](/en/reference/api/query#ranking.matching.filterThreshold) query parameter to override this value.
+
+</Entry>
 
 ## match-phase
 
@@ -1427,32 +1377,29 @@ match-phase {
 }
 ```
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>attribute</td>
-      <td><a id="match-phase-attribute" /> The quality attribute that decides which documents are a match if the match phase estimates that there will be more than the node's share if [total-max-hits](#match-phase-total-max-hits) hits. The attribute must be single-value numeric with [fast-search](#attribute) enabled. It should correlate with the order which would be produced by a full query evaluation. No default.</td>
-    </tr>
-    <tr>
-      <td>order</td>
-      <td><a id="match-phase-order" /> Whether the attribute should be used in `descending` order (prefer documents with a high value) or `ascending` order (prefer documents with a low value). Usually, it is not necessary to specify this, as the default value `descending` is by far the most common.</td>
-    </tr>
-    <tr>
-      <td>total-max-hits</td>
-      <td><a id="match-phase-total-max-hits" /> The total max hits that should be produced in the match phase across all nodes in the group evaluating the query. This number should be large, and larger the worse the correlation between the match-phase attribute and the first-phase function.</td>
-    </tr>
-    <tr>
-      <td>max-hits</td>
-      <td><a id="match-phase-max-hits" /> The max hits each content node should attempt to produce in the match phase. Prefer using [total-max-hits](#match-phase-total-max-hits) over this.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="attribute" id="match-phase-attribute">
+
+The quality attribute that decides which documents are a match if the match phase estimates that there will be more than the node's share if [total-max-hits](#match-phase-total-max-hits) hits. The attribute must be single-value numeric with [fast-search](#attribute) enabled. It should correlate with the order which would be produced by a full query evaluation. No default.
+
+</Entry>
+
+<Entry name="order" id="match-phase-order">
+
+Whether the attribute should be used in `descending` order (prefer documents with a high value) or `ascending` order (prefer documents with a low value). Usually, it is not necessary to specify this, as the default value `descending` is by far the most common.
+
+</Entry>
+
+<Entry name="total-max-hits" id="match-phase-total-max-hits">
+
+The total max hits that should be produced in the match phase across all nodes in the group evaluating the query. This number should be large, and larger the worse the correlation between the match-phase attribute and the first-phase function.
+
+</Entry>
+
+<Entry name="max-hits" id="match-phase-max-hits">
+
+The max hits each content node should attempt to produce in the match phase. Prefer using [total-max-hits](#match-phase-total-max-hits) over this.
+
+</Entry>
 
 ## strict
 
@@ -1480,24 +1427,17 @@ diversity {
 }
 ```
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>attribute</td>
-      <td><a id="diversity-attribute" /> Which attribute to use when deciding diversity. The attribute must be a single-valued numeric, string or [reference](#reference) type.</td>
-    </tr>
-    <tr>
-      <td>min-groups</td>
-      <td><a id="diversity-min-groups" /> Specifies the minimum number of groups returned from the phase. Using this with [match-phase](#match-phase) often means one can reduce [total-max-hits](#match-phase-total-max-hits). In [second-phase](#secondphase-rank) you might reduce [total-rerank-count](#secondphase-total-rerank-count) and still get good and diverse results.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="attribute" id="diversity-attribute">
+
+Which attribute to use when deciding diversity. The attribute must be a single-valued numeric, string or [reference](#reference) type.
+
+</Entry>
+
+<Entry name="min-groups" id="diversity-min-groups">
+
+Specifies the minimum number of groups returned from the phase. Using this with [match-phase](#match-phase) often means one can reduce [total-max-hits](#match-phase-total-max-hits). In [second-phase](#secondphase-rank) you might reduce [total-rerank-count](#secondphase-total-rerank-count) and still get good and diverse results.
+
+</Entry>
 
 <a id="firstphase-rank" />
 ## first-phase
@@ -1512,32 +1452,31 @@ first-phase {
 
 The body of a first-phase ranking statement consists of:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>[expression](#expression)</td>
-      <td>Specify the ranking expression to be used for the first phase of ranking - see [ranking expressions](/en/reference/ranking/ranking-expressions).</td>
-    </tr>
-    <tr>
-      <td>total-keep-rank-count</td>
-      <td><a id="total-keep-rank-count" />How many documents to keep the first phase top rank values for in total over the nodes evaluating the query. The default value is 10000 per node.</td>
-    </tr>
-    <tr>
-      <td>keep-rank-count</td>
-      <td><a id="keep-rank-count" />How many documents to keep the first phase top rank values for per node. Prefer [total-keep-rank-count](#total-keep-rank-count) over this.</td>
-    </tr>
-    <tr>
-      <td>rank-score-drop-limit</td>
-      <td><a id="rank-score-drop-limit" /> Drop all hits with a first-phase rank score less than or equal to this floating-point number. Use this to implement a rank cutoff. Default is `-Double.MAX_VALUE`</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="expression" id="firstphase-rank-expression">
+
+Specify the ranking expression to be used for the first phase of ranking - see [ranking expressions](/en/reference/ranking/ranking-expressions).
+
+See [expression](#expression).
+
+</Entry>
+
+<Entry name="total-keep-rank-count" id="total-keep-rank-count">
+
+How many documents to keep the first phase top rank values for in total over the nodes evaluating the query. The default value is 10000 per node.
+
+</Entry>
+
+<Entry name="keep-rank-count" id="keep-rank-count">
+
+How many documents to keep the first phase top rank values for per node. Prefer [total-keep-rank-count](#total-keep-rank-count) over this.
+
+</Entry>
+
+<Entry name="rank-score-drop-limit" id="rank-score-drop-limit">
+
+Drop all hits with a first-phase rank score less than or equal to this floating-point number. Use this to implement a rank cutoff. Default is `-Double.MAX_VALUE`
+
+</Entry>
 
 ## expression
 
@@ -1778,40 +1717,33 @@ second-phase {
 
 The body of a secondphase-ranking statement consists of:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>[expression](#expression)</td>
-      <td>
+<Entry name="expression" id="secondphase-rescoring">
 
 Specify the ranking expression to be used for the second phase of ranking. (for a description, see the [ranking expression](/en/reference/ranking/ranking-expressions) documentation.
 
-<a id="secondphase-rescoring" />
-
 Hits not reranked might be re-scored using a linear function to avoid a greater rank score than the worst reranked hit. This linear function will normally attempt to map the first phase rank score range of reranked hits to the reranked rank score range
 
-</td>
-    </tr>
-    <tr>
-      <td>rank-score-drop-limit</td>
-      <td><a id="secondphase-rank-score-drop-limit" /> When set, drop all hits with a second phase rank score (possibly a [re-scored](#secondphase-rescoring) rank score) less than or equal to this floating point number. Use this to implement a second-phase rank cutoff. By default, this value is not set. This can also be [set in the query](/en/reference/api/query#ranking.secondphase.rankscoredroplimit).</td>
-    </tr>
-    <tr>
-      <td>total-rerank-count</td>
-      <td><a id="secondphase-total-rerank-count" /> Optional argument. Specifies the number of hits to be re-ranked in the second phase in total over the content nodes that participate in evaluating a query (a _group_). The default value is 100 per node. This can also be [set in the query](/en/reference/api/query#ranking.secondphase.totalrerankcount). Hits not reranked might be [re-scored](#secondphase-rescoring).</td>
-    </tr>
-    <tr>
-      <td>rerank-count</td>
-      <td><a id="secondphase-rerank-count" /> Optional argument. Specifies the number of hits to be re-ranked in the second phase on each content node. This can also be [set in the query](/en/reference/api/query#ranking.secondphase.rerankcount). Prefer using [total-rerank-count](#secondphase-total-rerank-count) over this.</td>
-    </tr>
-  </tbody>
-</table>
+See [expression](#expression).
+
+</Entry>
+
+<Entry name="rank-score-drop-limit" id="secondphase-rank-score-drop-limit">
+
+When set, drop all hits with a second phase rank score (possibly a [re-scored](#secondphase-rescoring) rank score) less than or equal to this floating point number. Use this to implement a second-phase rank cutoff. By default, this value is not set. This can also be [set in the query](/en/reference/api/query#ranking.secondphase.rankscoredroplimit).
+
+</Entry>
+
+<Entry name="total-rerank-count" id="secondphase-total-rerank-count">
+
+Optional argument. Specifies the number of hits to be re-ranked in the second phase in total over the content nodes that participate in evaluating a query (a _group_). The default value is 100 per node. This can also be [set in the query](/en/reference/api/query#ranking.secondphase.totalrerankcount). Hits not reranked might be [re-scored](#secondphase-rescoring).
+
+</Entry>
+
+<Entry name="rerank-count" id="secondphase-rerank-count">
+
+Optional argument. Specifies the number of hits to be re-ranked in the second phase on each content node. This can also be [set in the query](/en/reference/api/query#ranking.secondphase.rerankcount). Prefer using [total-rerank-count](#secondphase-total-rerank-count) over this.
+
+</Entry>
 
 <a id="globalphase-rank" />
 ## global-phase
@@ -1826,28 +1758,25 @@ global-phase {
 
 The body of a global-phase ranking statement consists of:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>[expression](#expression)</td>
-      <td>Specify the ranking expression to be used for the global phase of ranking. (for a description, see the [ranking expression](/en/reference/ranking/ranking-expressions) documentation.</td>
-    </tr>
-    <tr>
-      <td>rerank-count</td>
-      <td><a id="globalphase-rerank-count" /> Optional argument. Specifies the number of hits to be re-ranked in the global phase. The default value is 100. Note for complex setups: Applied to hits from one schema at a time, so if a query searches in multiple schemas simultaneously, global-phase may run for 100 hits per schema as default.</td>
-    </tr>
-    <tr>
-      <td>rank-score-drop-limit</td>
-      <td><a id="globalphase-rank-score-drop-limit" /> When set, drop all hits with a global phase rank score (possibly a [re-scored](#globalphase-rank) rank score) less than or equal to this floating point number. Use this to implement a global phase rank cutoff. By default, this value is not set. This can also be [set in the query](/en/reference/api/query#ranking.globalphase.rankscoredroplimit).</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="expression" id="globalphase-rank-expression">
+
+Specify the ranking expression to be used for the global phase of ranking. (for a description, see the [ranking expression](/en/reference/ranking/ranking-expressions) documentation.
+
+See [expression](#expression).
+
+</Entry>
+
+<Entry name="rerank-count" id="globalphase-rerank-count">
+
+Optional argument. Specifies the number of hits to be re-ranked in the global phase. The default value is 100. Note for complex setups: Applied to hits from one schema at a time, so if a query searches in multiple schemas simultaneously, global-phase may run for 100 hits per schema as default.
+
+</Entry>
+
+<Entry name="rank-score-drop-limit" id="globalphase-rank-score-drop-limit">
+
+When set, drop all hits with a global phase rank score (possibly a [re-scored](#globalphase-rank) rank score) less than or equal to this floating point number. Use this to implement a global phase rank cutoff. By default, this value is not set. This can also be [set in the query](/en/reference/api/query#ranking.globalphase.rankscoredroplimit).
+
+</Entry>
 
 ## sort-features
 
@@ -1950,32 +1879,29 @@ mutate {
 
 The phases are:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>on-match</td>
-      <td><a id="on-match" />All documents that satisfy the query.</td>
-    </tr>
-    <tr>
-      <td>on-first-phase</td>
-      <td><a id="on-first-phase" />All documents from [on-match](#on-match), and is not dropped due the optional [rank-score-drop-limit](#rank-score-drop-limit)</td>
-    </tr>
-    <tr>
-      <td>on-second-phase</td>
-      <td><a id="on-second-phase" />All documents from [on-first-phase](#on-first-phase) that makes it onto the [second-phase](#secondphase-rank) heap.</td>
-    </tr>
-    <tr>
-      <td>on-summary</td>
-      <td><a id="on-summary" />All documents where are a summary is requested.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="on-match" id="on-match">
+
+All documents that satisfy the query.
+
+</Entry>
+
+<Entry name="on-first-phase" id="on-first-phase">
+
+All documents from [on-match](#on-match), and is not dropped due the optional [rank-score-drop-limit](#rank-score-drop-limit)
+
+</Entry>
+
+<Entry name="on-second-phase" id="on-second-phase">
+
+All documents from [on-first-phase](#on-first-phase) that makes it onto the [second-phase](#secondphase-rank) heap.
+
+</Entry>
+
+<Entry name="on-summary" id="on-summary">
+
+All documents where are a summary is requested.
+
+</Entry>
 
 The attribute must be a single value numeric attribute, enabled as [mutable](#mutable). It must also be defined outside the [document](#document) clause.
 
@@ -2018,27 +1944,17 @@ constant [name] {
 
 The body of a constant must contain:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Description</th>
-      <th>Occurrence</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>file</td>
-      <td>Path to the file containing this constant, relative to the application package root. The file must be stored in a valid [tensor JSON Format](/en/reference/ranking/constant-tensor-json-format) and end with `.json`. The file may be lz4 compressed, in which case the ending must be `.json.lz4`.</td>
-      <td>One</td>
-    </tr>
-    <tr>
-      <td>type</td>
-      <td>The type of the constant tensor, refer to [tensor-type-spec](/en/reference/ranking/tensor#tensor-type-spec) for reference.</td>
-      <td>One</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="file" occurrence="One" id="constant-file">
+
+Path to the file containing this constant, relative to the application package root. The file must be stored in a valid [tensor JSON Format](/en/reference/ranking/constant-tensor-json-format) and end with `.json`. The file may be lz4 compressed, in which case the ending must be `.json.lz4`.
+
+</Entry>
+
+<Entry name="type" occurrence="One" id="constant-type">
+
+The type of the constant tensor, refer to [tensor-type-spec](/en/reference/ranking/tensor#tensor-type-spec) for reference.
+
+</Entry>
 
 Constant tensor example:
 
@@ -2080,52 +1996,47 @@ onnx-model [name] {
 
 The body of an ONNX model must contain:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>file</td>
-      <td>One</td>
-      <td>Path to the location of the file containing the ONNX model. The path is relative to the root of the application package containing this schema.</td>
-    </tr>
-    <tr>
-      <td>input</td>
-      <td>Zero to many</td>
-      <td>An input to the ONNX model. The ONNX name, as given in the model, as well as the source for the input, is specified.</td>
-    </tr>
-    <tr>
-      <td>output</td>
-      <td>Zero to many</td>
-      <td>An output of the ONNX model. The ONNX name, as given in the model, as well as the name for use in Vespa, is specified. If no output is defined and is not referred to from the rank feature, the first output defined in the model is used.</td>
-    </tr>
-    <tr>
-      <td>gpu-device</td>
-      <td>Zero or one</td>
-      <td>Set the GPU device number to use for computation, starting at 0, i.e. if your GPU is `/dev/nvidia0` set this to 0. This must be an Nvidia CUDA-enabled GPU. Currently only models used in [global-phase](#globalphase-rank) can make use of GPU-acceleration.</td>
-    </tr>
-    <tr>
-      <td>intraop-threads</td>
-      <td>Zero or one</td>
-      <td>The number of threads available for running operations with multithreaded implementations.</td>
-    </tr>
-    <tr>
-      <td>interop-threads</td>
-      <td>Zero or one</td>
-      <td>The number of threads available for running multiple operations in parallel. This is only applicable for `parallel` execution mode.</td>
-    </tr>
-    <tr>
-      <td>execution-mode</td>
-      <td>Zero or one</td>
-      <td>Controls how the operators of a graph are executed, either `sequential` or `parallel`.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="file" occurrence="One" id="onnx-model-file">
+
+Path to the location of the file containing the ONNX model. The path is relative to the root of the application package containing this schema.
+
+</Entry>
+
+<Entry name="input" occurrence="Zero to many" id="onnx-model-input">
+
+An input to the ONNX model. The ONNX name, as given in the model, as well as the source for the input, is specified.
+
+</Entry>
+
+<Entry name="output" occurrence="Zero to many" id="onnx-model-output">
+
+An output of the ONNX model. The ONNX name, as given in the model, as well as the name for use in Vespa, is specified. If no output is defined and is not referred to from the rank feature, the first output defined in the model is used.
+
+</Entry>
+
+<Entry name="gpu-device" occurrence="Zero or one" id="onnx-model-gpu-device">
+
+Set the GPU device number to use for computation, starting at 0, i.e. if your GPU is `/dev/nvidia0` set this to 0. This must be an Nvidia CUDA-enabled GPU. Currently only models used in [global-phase](#globalphase-rank) can make use of GPU-acceleration.
+
+</Entry>
+
+<Entry name="intraop-threads" occurrence="Zero or one" id="onnx-model-intraop-threads">
+
+The number of threads available for running operations with multithreaded implementations.
+
+</Entry>
+
+<Entry name="interop-threads" occurrence="Zero or one" id="onnx-model-interop-threads">
+
+The number of threads available for running multiple operations in parallel. This is only applicable for `parallel` execution mode.
+
+</Entry>
+
+<Entry name="execution-mode" occurrence="Zero or one" id="onnx-model-execution-mode">
+
+Controls how the operators of a graph are executed, either `sequential` or `parallel`.
+
+</Entry>
 
 For more details including examples, see [ranking with ONNX models.](/en/ranking/onnx)
 
@@ -2141,22 +2052,11 @@ significance {
 
 The body must contain:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>name</th>
-      <th>occurrence</th>
-      <th>description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>use-model</td>
-      <td>One</td>
-      <td>Enable or disable the use of significance models specified in [service.xml](/en/reference/applications/services/search#significance).</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="use-model" occurrence="One" id="significance-use-model">
+
+Enable or disable the use of significance models specified in [service.xml](/en/reference/applications/services/search#significance).
+
+</Entry>
 
 For more details see [Significance Model.](/en/ranking/significance)
 
@@ -2174,32 +2074,25 @@ The `inherits` attribute is optional. If defined, it contains the name of other 
 
 The body of a document summary consists of:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>from-disk</td>
-      <td>Zero or one</td>
-      <td>Mark this summary as accessing fields on disk. This will silence the warnings that this summary reads from disk; in the console for prod deployments, on the command line for manual deployments. Read more in [Document Summaries](/en/querying/document-summaries#performance) on how to avoid disk access to speed up queries.</td>
-    </tr>
-    <tr>
-      <td>[summary](#summary)</td>
-      <td>Zero to many</td>
-      <td>A summary field in this document summary.</td>
-    </tr>
-    <tr>
-      <td>omit-summary-features</td>
-      <td>Zero or one</td>
-      <td>Specifies that [summary-features](#summary-features) should be omitted from this document summary. Use this to reduce CPU cost in [multiphase searching](/en/applications/searchers#multiphase-searching) when using multiple document summaries to fill hits, and only some of them need the summary features that are specified in the [rank-profile](#rank-profile).</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="from-disk" occurrence="Zero or one" id="document-summary-from-disk">
+
+Mark this summary as accessing fields on disk. This will silence the warnings that this summary reads from disk; in the console for prod deployments, on the command line for manual deployments. Read more in [Document Summaries](/en/querying/document-summaries#performance) on how to avoid disk access to speed up queries.
+
+</Entry>
+
+<Entry name="summary" occurrence="Zero to many" id="document-summary-summary">
+
+A summary field in this document summary.
+
+See [summary](#summary).
+
+</Entry>
+
+<Entry name="omit-summary-features" occurrence="Zero or one" id="document-summary-omit-summary-features">
+
+Specifies that [summary-features](#summary-features) should be omitted from this document summary. Use this to reduce CPU cost in [multiphase searching](/en/applications/searchers#multiphase-searching) when using multiple document summaries to fill hits, and only some of them need the summary features that are specified in the [rank-profile](#rank-profile).
+
+</Entry>
 
 Use the [summary](/en/reference/api/query#presentation.summary) query parameter to choose a document summary in searches or in [grouping](/en/reference/querying/grouping-language#summary). See also [document summaries](/en/querying/document-summaries).
 
@@ -2217,24 +2110,17 @@ documentid: [setting]
 
 The settings are:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Setting</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>from-disk</td>
-      <td>Store document IDs on disk only. This is the default setting.</td>
-    </tr>
-    <tr>
-      <td>attribute</td>
-      <td>Make the document IDs an attribute by also storing them in memory.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="from-disk" id="documentid-from-disk">
+
+Store document IDs on disk only. This is the default setting.
+
+</Entry>
+
+<Entry name="attribute" id="documentid-attribute">
+
+Make the document IDs an attribute by also storing them in memory.
+
+</Entry>
 
 ## stemming
 
@@ -2390,44 +2276,51 @@ Deprecated, use a field with the wanted name outside the document instead.
 
 Actions required when [adding or modifying attributes](#modifying-schemas). Properties:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>fast-search</td>
-      <td>Create a dictionary/index structure to speed up search in the attribute. [Read more](/en/content/attributes#index-structures).</td>
-    </tr>
-    <tr>
-      <td>fast-access</td>
-      <td>If [searchable-copies](/en/reference/applications/services/content#searchable-copies) &lt; [redundancy](/en/reference/applications/services/content#redundancy), use _fast-access_ to load the attribute in memory on all nodes with a document replica. Use this for fast access when doing [partial updates](/en/writing/reads-and-writes) and when used in a [selection expression](/en/reference/applications/services/content#documents) for garbage collection. If [searchable-copies](/en/reference/applications/services/content#searchable-copies) == [redundancy](/en/reference/applications/services/content#redundancy) (default), this property is a no-op. [Read more](/en/performance/sizing-feeding#redundancy-settings).</td>
-    </tr>
-    <tr>
-      <td>fast-rank</td>
-      <td>Only supported for [tensor](/en/ranking/tensor-user-guide) field types with at least one mapped dimension. Ensures that the per-document tensors are stored in-memory using a format that is more optimal for [ranking expression](/en/reference/ranking/ranking-expressions) evaluation. This comes at the cost of using more memory. Without this setting, these tensors are serialized in-memory, which requires deserialization as part of ranking expression evaluation. See [tensor performance](/en/performance/feature-tuning#tensor-ranking).</td>
-    </tr>
-    <tr>
-      <td>paged</td>
-      <td>This can reduce the memory footprint by allowing paging the attribute data out of memory to disk. Not supported for [tensor](#tensor) with fast-rank and [predicate](#predicate) types. See [paged attributes](/en/content/attributes#paged-attributes) for details. Do not enable _paged_ before fully understanding the consequences.</td>
-    </tr>
-    <tr>
-      <td>[sorting](#sorting)</td>
-      <td>The sort specification for this attribute.</td>
-    </tr>
-    <tr>
-      <td>[distance-metric](#distance-metric)</td>
-      <td>Specifies the distance metric to use with the [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) query operator. Only relevant for tensor attribute fields.</td>
-    </tr>
-    <tr>
-      <td>mutable</td>
-      <td><a id="mutable" />Marks the attribute as a special mutable attribute that can be updated by a [mutate](#mutate) operation during query evaluation.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="fast-search" id="attribute-fast-search">
+
+Create a dictionary/index structure to speed up search in the attribute. [Read more](/en/content/attributes#index-structures).
+
+</Entry>
+
+<Entry name="fast-access" id="attribute-fast-access">
+
+If [searchable-copies](/en/reference/applications/services/content#searchable-copies) &lt; [redundancy](/en/reference/applications/services/content#redundancy), use _fast-access_ to load the attribute in memory on all nodes with a document replica. Use this for fast access when doing [partial updates](/en/writing/reads-and-writes) and when used in a [selection expression](/en/reference/applications/services/content#documents) for garbage collection. If [searchable-copies](/en/reference/applications/services/content#searchable-copies) == [redundancy](/en/reference/applications/services/content#redundancy) (default), this property is a no-op. [Read more](/en/performance/sizing-feeding#redundancy-settings).
+
+</Entry>
+
+<Entry name="fast-rank" id="attribute-fast-rank">
+
+Only supported for [tensor](/en/ranking/tensor-user-guide) field types with at least one mapped dimension. Ensures that the per-document tensors are stored in-memory using a format that is more optimal for [ranking expression](/en/reference/ranking/ranking-expressions) evaluation. This comes at the cost of using more memory. Without this setting, these tensors are serialized in-memory, which requires deserialization as part of ranking expression evaluation. See [tensor performance](/en/performance/feature-tuning#tensor-ranking).
+
+</Entry>
+
+<Entry name="paged" id="attribute-paged">
+
+This can reduce the memory footprint by allowing paging the attribute data out of memory to disk. Not supported for [tensor](#tensor) with fast-rank and [predicate](#predicate) types. See [paged attributes](/en/content/attributes#paged-attributes) for details. Do not enable _paged_ before fully understanding the consequences.
+
+</Entry>
+
+<Entry name="sorting" id="attribute-sorting">
+
+The sort specification for this attribute.
+
+See [sorting](#sorting).
+
+</Entry>
+
+<Entry name="distance-metric" id="attribute-distance-metric">
+
+Specifies the distance metric to use with the [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) query operator. Only relevant for tensor attribute fields.
+
+See [distance-metric](#distance-metric).
+
+</Entry>
+
+<Entry name="mutable" id="mutable">
+
+Marks the attribute as a special mutable attribute that can be updated by a [mutate](#mutate) operation during query evaluation.
+
+</Entry>
 
 An attribute is [multivalued](/en/querying/searching-multivalue-fields) if assigning it multiple values during indexing, by using a multivalued field type like array or map, or by using e.g. [split](/en/reference/writing/indexing-language#split) / [for_each](/en/reference/writing/indexing-language#for_each) or by letting multiple fields write their value to the attribute field.
 
@@ -2452,32 +2345,29 @@ sorting {
 }
 ```
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>order</td>
-      <td>`ascending` (default) or `descending`. Used unless overridden using [order by](/en/reference/querying/yql#function) in query.</td>
-    </tr>
-    <tr>
-      <td>function</td>
-      <td>[Sort function](/en/reference/querying/yql#function): `uca` (default), `lowercase` or `raw`. Note that if no language or locale is specified in the query, the field, or generally for the query, `lowercase` will be used instead of `uca`. See [order by](/en/reference/querying/yql#order-by) for details.</td>
-    </tr>
-    <tr>
-      <td>strength</td>
-      <td>[UCA sort strength](/en/reference/querying/yql#strength), default `primary` - see [strength](/en/reference/querying/yql#strength) for values. Values set in the query override the schema definition.</td>
-    </tr>
-    <tr>
-      <td>locale</td>
-      <td>[UCA locale](/en/reference/querying/yql#locale), default none, indicating that it is inferred from the query. It should only be set here if the attribute is filled with data in one language only. See [locale](/en/reference/querying/yql#locale) for details. Values set in the query override the schema definition.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="order" id="sorting-order">
+
+`ascending` (default) or `descending`. Used unless overridden using [order by](/en/reference/querying/yql#function) in query.
+
+</Entry>
+
+<Entry name="function" id="sorting-function">
+
+[Sort function](/en/reference/querying/yql#function): `uca` (default), `lowercase` or `raw`. Note that if no language or locale is specified in the query, the field, or generally for the query, `lowercase` will be used instead of `uca`. See [order by](/en/reference/querying/yql#order-by) for details.
+
+</Entry>
+
+<Entry name="strength" id="sorting-strength">
+
+[UCA sort strength](/en/reference/querying/yql#strength), default `primary` - see [strength](/en/reference/querying/yql#strength) for values. Values set in the query override the schema definition.
+
+</Entry>
+
+<Entry name="locale" id="sorting-locale">
+
+[UCA locale](/en/reference/querying/yql#locale), default none, indicating that it is inferred from the query. It should only be set here if the attribute is filled with data in one language only. See [locale](/en/reference/querying/yql#locale) for details. Values set in the query override the schema definition.
+
+</Entry>
 
 ## distance-metric
 
@@ -2729,24 +2619,17 @@ To change existing entries, assign the whole field.
 
 Adding a map-like field this way requires re-indexing before the field can be searched, see [add a fast-search map field](#add-a-fast-search-map-field).
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>key</td>
-      <td>Which field of the struct to use as the keys of the map. Defaults to `key` if the containing field is of type map.</td>
-    </tr>
-    <tr>
-      <td>value</td>
-      <td>Which fields of the struct to use as the values of the map. Defaults to `value` if the containing field is of type map.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="key" id="fast-search-map-field-key">
+
+Which field of the struct to use as the keys of the map. Defaults to `key` if the containing field is of type map.
+
+</Entry>
+
+<Entry name="value" id="fast-search-map-field-value">
+
+Which fields of the struct to use as the values of the map. Defaults to `value` if the containing field is of type map.
+
+</Entry>
 
 ## id
 
@@ -2796,49 +2679,45 @@ If `index-name` is specified, it will be used instead of the field name as the n
 
 Parameters:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>[stemming](#stemming)</td>
-      <td>Zero to one</td>
-      <td>Set the stemming of this index. Indexes without a stemming setting get their stemming setting from the fields added to the index. Setting this explicitly is useful if fields with conflicting stemming settings are added to this index.</td>
-    </tr>
-    <tr>
-      <td>arity</td>
-      <td>One (mandatory for predicate fields), else zero.</td>
-      <td>Set the [arity value for a predicate field](/en/schemas/predicate-fields#index-size). The data type for the containing field must be `predicate`.</td>
-    </tr>
-    <tr>
-      <td>lower-bound</td>
-      <td>Zero to one</td>
-      <td>Set the [lower bound value for a predicate field](/en/schemas/predicate-fields#upper-and-lower-bounds). The data type for the containing field must be `predicate`.</td>
-    </tr>
-    <tr>
-      <td>upper-bound</td>
-      <td>Zero to one</td>
-      <td>Set the [upper bound value for predicate fields](/en/schemas/predicate-fields#upper-and-lower-bounds). The data type for the containing field must be `predicate`.</td>
-    </tr>
-    <tr>
-      <td>dense-posting-list-threshold</td>
-      <td>Zero to one</td>
-      <td>Set the [dense posting list threshold value for predicate fields](/en/schemas/predicate-fields#dense-posting-list-threshold). The data type for the containing field must be `predicate`.</td>
-    </tr>
-    <tr>
-      <td>enable-bm25</td>
-      <td>Zero to one</td>
-      <td>Enable this index field to be used with the [bm25 rank feature](/en/reference/ranking/rank-features#bm25). This creates posting lists for the [indexes](/en/content/proton#index) for this field that has interleaved features in the document ID streams. This makes it fast to compute the _bm25_ score. See the [BM25 reference](/en/ranking/bm25) for details and example use.</td>
-    </tr>
-    <tr>
-      <td>[hnsw](#index-hnsw)</td>
-      <td>Zero to one</td>
-      <td>
+<Entry name="stemming" occurrence="Zero to one" id="index-stemming">
+
+Set the stemming of this index. Indexes without a stemming setting get their stemming setting from the fields added to the index. Setting this explicitly is useful if fields with conflicting stemming settings are added to this index.
+
+See [stemming](#stemming).
+
+</Entry>
+
+<Entry name="arity" occurrence="One (mandatory for predicate fields), else zero." id="index-arity">
+
+Set the [arity value for a predicate field](/en/schemas/predicate-fields#index-size). The data type for the containing field must be `predicate`.
+
+</Entry>
+
+<Entry name="lower-bound" occurrence="Zero to one" id="index-lower-bound">
+
+Set the [lower bound value for a predicate field](/en/schemas/predicate-fields#upper-and-lower-bounds). The data type for the containing field must be `predicate`.
+
+</Entry>
+
+<Entry name="upper-bound" occurrence="Zero to one" id="index-upper-bound">
+
+Set the [upper bound value for predicate fields](/en/schemas/predicate-fields#upper-and-lower-bounds). The data type for the containing field must be `predicate`.
+
+</Entry>
+
+<Entry name="dense-posting-list-threshold" occurrence="Zero to one" id="index-dense-posting-list-threshold">
+
+Set the [dense posting list threshold value for predicate fields](/en/schemas/predicate-fields#dense-posting-list-threshold). The data type for the containing field must be `predicate`.
+
+</Entry>
+
+<Entry name="enable-bm25" occurrence="Zero to one" id="index-enable-bm25">
+
+Enable this index field to be used with the [bm25 rank feature](/en/reference/ranking/rank-features#bm25). This creates posting lists for the [indexes](/en/content/proton#index) for this field that has interleaved features in the document ID streams. This makes it fast to compute the _bm25_ score. See the [BM25 reference](/en/ranking/bm25) for details and example use.
+
+</Entry>
+
+<Entry name="hnsw" occurrence="Zero to one" id="index-hnsw-setting">
 
 Specifies optional parameters for an HNSW index to enable faster, approximate nearest neighbor search. Only supported for tensor attribute fields with tensor types with:
 
@@ -2847,10 +2726,9 @@ Specifies optional parameters for an HNSW index to enable faster, approximate ne
 
 Used in combination with the [nearestNeighbor](/en/reference/querying/yql#nearestneighbor) query operator.
 
-</td>
-    </tr>
-  </tbody>
-</table>
+See [hnsw](#index-hnsw).
+
+</Entry>
 
 <a id="index-hnsw" />
 ## hnsw
@@ -2882,24 +2760,17 @@ hnsw {
 
 The following parameters are used when building the index graph:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Parameter</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>max-links-per-node</td>
-      <td>Specifies how many links per HNSW node to select when building the graph. The default value is 16. In [HNSWlib](https://github.com/nmslib/hnswlib/blob/master/ALGO_PARAMS.md) (implementation based on the paper) this parameter is known as _M_.</td>
-    </tr>
-    <tr>
-      <td>neighbors-to-explore-at-insert</td>
-      <td>Specifies how many neighbors to explore when inserting a document in the HNSW graph. The default value is 200. In HNSWlib, this parameter is known as _ef_construction_.</td>
-    </tr>
-  </tbody>
-</table>
+<Entry name="max-links-per-node" id="index-hnsw-max-links-per-node">
+
+Specifies how many links per HNSW node to select when building the graph. The default value is 16. In [HNSWlib](https://github.com/nmslib/hnswlib/blob/master/ALGO_PARAMS.md) (implementation based on the paper) this parameter is known as _M_.
+
+</Entry>
+
+<Entry name="neighbors-to-explore-at-insert" id="index-hnsw-neighbors-to-explore-at-insert">
+
+Specifies how many neighbors to explore when inserting a document in the HNSW graph. The default value is 200. In HNSWlib, this parameter is known as _ef_construction_.
+
+</Entry>
 
 The [distance metric](#distance-metric) specified on the _attribute_ is used when building and searching the graph. Example:
 
@@ -3117,26 +2988,17 @@ Whether the match type is `text`, `word` or `exact`, all term matching will be d
 
 Find examples and more details in the [Text Matching](/en/querying/text-matching) guide. Also see search using [regular expressions](/en/reference/querying/yql#matches).
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Valid with</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>text</td>
-      <td>index</td>
-      <td>The default for string fields with `index`. Can not be combined with exact matching. The field is matched per [token](/en/linguistics/linguistics-opennlp#tokenization).</td>
-    </tr>
-    <tr>
-      <td>exact</td>
-      <td>index, attribute</td>
-      <td>
+<Entry name="text" id="match-text">
 
-<a id="exact" />
+Valid with: index.
+
+The default for string fields with `index`. Can not be combined with exact matching. The field is matched per [token](/en/linguistics/linguistics-opennlp#tokenization).
+
+</Entry>
+
+<Entry name="exact" id="exact">
+
+Valid with: index, attribute.
 
 Can not be combined with _text_ matching.
 
@@ -3144,14 +3006,11 @@ The field is matched _exactly_: Strings containing any characters whatsoever wil
 
 A field with `match: exact` is considered to be a [filter field](#filter), just as if `rank: filter` was specified. This is because there is only one word per field (or per item in the case of multivalued types such as `array<string>`), so there is little ranking information. Turn off the implicit `rank: filter` by adding `rank: normal`.
 
-</td>
-    </tr>
-    <tr>
-      <td>exact-terminator</td>
-      <td>index, attribute</td>
-      <td>
+</Entry>
 
-<a id="exact-terminator" />
+<Entry name="exact-terminator" id="exact-terminator">
+
+Valid with: index, attribute.
 
 Only valid for `match: exact`. Default is `@@`. Specify terminator in [query strings](/en/reference/api/query#model.querystring). If the query strings can contain `@@`, set a different terminator, or use `match: word`, see below. Example - use:
 
@@ -3172,14 +3031,11 @@ someword AND (tag:!*!@@ OR tag:(kanoo)@@)
 
 matches documents with `someword` and either `!*!` or `(kanoo)` as a tag. Note that without the `@@` terminating the second tag string, the second tag value would be `(kanoo))`.
 
-</td>
-    </tr>
-    <tr>
-      <td>word</td>
-      <td>index, attribute</td>
-      <td>
+</Entry>
 
-<a id="word" />
+<Entry name="word" id="word">
+
+Valid with: index, attribute.
 
 This is the default matching mode for [string attributes](/en/content/attributes). It cannot be combined with _text_ matching.
 
@@ -3197,70 +3053,79 @@ matches documents with `foo` and at least one of `'N Sync` or `*NSYNC` or `A*tee
 
 Note that without the quotes, the space in `'N Sync` would end that word and would result in a search for just `'N`, similarly the `!` would mean to increase the weight of a `Wham` term if not quoted.
 
-</td>
-    </tr>
-    <tr>
-      <td>prefix</td>
-      <td>attribute</td>
-      <td><a id="prefix" /> Has no effect, as [attributes](/en/content/attributes) always support prefix searches. Prefix matching must be [specified in the query](/en/reference/querying/yql#prefix). See also [regular expressions](/en/reference/querying/yql#matches).</td>
-    </tr>
-    <tr>
-      <td>substring</td>
-      <td>[Streaming mode](/en/performance/streaming-search) only</td>
-      <td><a id="substring" /> Set default match mode to _substring_ for the field. Only available in streaming search. As the data structures in streaming search support substring searches, one can always set substring matching in the query, without setting the field to the substring default. Also see [regular expressions](/en/reference/querying/yql#matches).</td>
-    </tr>
-    <tr>
-      <td>suffix</td>
-      <td>[Streaming mode](/en/performance/streaming-search) only</td>
-      <td><a id="suffix" /> Like substring above.</td>
-    </tr>
-    <tr>
-      <td>uncased</td>
-      <td>index, attribute</td>
-      <td><a id="uncased" /> Use case-insensitive matching (the default).</td>
-    </tr>
-    <tr>
-      <td>cased</td>
-      <td>index, attribute</td>
-      <td><a id="cased" /> Use case-sensitive matching. Usually only used together with `match: exact` or `match: word` modes. When using `match: text`, note that if you are using a custom [linguistics implementation](/en/linguistics/linguistics-custom), this will only have effect for string index fields if that implementation produces cased tokens.</td>
-    </tr>
-    <tr>
-      <td>max-length</td>
-      <td>index</td>
-      <td>
+</Entry>
 
-<a id="max-length" />
+<Entry name="prefix" id="prefix">
+
+Valid with: attribute.
+
+Has no effect, as [attributes](/en/content/attributes) always support prefix searches. Prefix matching must be [specified in the query](/en/reference/querying/yql#prefix). See also [regular expressions](/en/reference/querying/yql#matches).
+
+</Entry>
+
+<Entry name="substring" id="substring">
+
+Valid with: [Streaming mode](/en/performance/streaming-search) only.
+
+Set default match mode to _substring_ for the field. Only available in streaming search. As the data structures in streaming search support substring searches, one can always set substring matching in the query, without setting the field to the substring default. Also see [regular expressions](/en/reference/querying/yql#matches).
+
+</Entry>
+
+<Entry name="suffix" id="suffix">
+
+Valid with: [Streaming mode](/en/performance/streaming-search) only.
+
+Like substring above.
+
+</Entry>
+
+<Entry name="uncased" id="uncased">
+
+Valid with: index, attribute.
+
+Use case-insensitive matching (the default).
+
+</Entry>
+
+<Entry name="cased" id="cased">
+
+Valid with: index, attribute.
+
+Use case-sensitive matching. Usually only used together with `match: exact` or `match: word` modes. When using `match: text`, note that if you are using a custom [linguistics implementation](/en/linguistics/linguistics-custom), this will only have effect for string index fields if that implementation produces cased tokens.
+
+</Entry>
+
+<Entry name="max-length" id="max-length">
+
+Valid with: index.
 
 Limit the length of the field that will be used for matching. By default, only the first 1M characters are indexed.
 
 When adjusting this limit, it might also be needed to adjust [max-occurrences](#max-occurrences).
 
-</td>
-    </tr>
-    <tr>
-      <td>max-occurrences</td>
-      <td>index</td>
-      <td>
+</Entry>
 
-<a id="max-occurrences" />
+<Entry name="max-occurrences" id="max-occurrences">
+
+Valid with: index.
 
 Configure the maximum number of occurrences that will be indexed for each unique token/term in the field for a given document. If this limit is reached, consecutive occurrences of the same token/term are ignored for that document. The default value is 10000.
 
 Adjusting this limit might be needed when using the [phrase](/en/reference/querying/yql#phrase), [near](/en/reference/querying/yql#near), or [onear](/en/reference/querying/yql#onear) query operators to query documents with large field values (see [max-length](#max-length)) that contain more than 10000 occurrences of common tokens/terms. When using these operators, it is only possible to match among the first _max-occurrences_ of a token/term in a document.
 
-</td>
-    </tr>
-    <tr>
-      <td>max-token-length</td>
-      <td>index</td>
-      <td><a id="max-token-length" /> Configure the max length of tokens that will be indexed for the field. Longer tokens are silently ignored. The unit is characters (cf. java.lang.String.length()). The default value is 1000.</td>
-    </tr>
-    <tr>
-      <td>gram</td>
-      <td>index</td>
-      <td>
+</Entry>
 
-<a id="gram" />
+<Entry name="max-token-length" id="max-token-length">
+
+Valid with: index.
+
+Configure the max length of tokens that will be indexed for the field. Longer tokens are silently ignored. The unit is characters (cf. java.lang.String.length()). The default value is 1000.
+
+</Entry>
+
+<Entry name="gram" id="gram">
+
+Valid with: index.
 
 This field is matched using n-grams. For example, with the default gram size 2, the string "hi blue" is tokenized to "hi bl lu ue" both in the index and in queries to the index.
 
@@ -3268,14 +3133,11 @@ N-gram matching is useful mainly as an alternative to [segmentation](/en/linguis
 
 It may also be used for substring matching in general.
 
-</td>
-    </tr>
-    <tr>
-      <td>gram-size</td>
-      <td>index</td>
-      <td>
+</Entry>
 
-<a id="gram-size" />
+<Entry name="gram-size" id="gram-size">
+
+Valid with: index.
 
 A positive, nonzero number, default 2. Sets the gram size when gram matching is used. Example:
 
@@ -3286,10 +3148,7 @@ match {
 }
 ```
 
-</td>
-    </tr>
-  </tbody>
-</table>
+</Entry>
 
 ## rank
 
@@ -3309,19 +3168,7 @@ rank {
 
 The field name should only be specified when used inside a rank-profile. The following ranking settings are supported in addition to the default:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Ranking setting</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>filter</td>
-      <td>
-
-<a id="filter" />
+<Entry name="filter" id="filter">
 
 Indicates that matching in this field should use fast bit vector data structures only. This saves CPU during matching, but only a few simple ranking features will be available for the field. This setting is appropriate for fields typically used for filtering or simple boosting purposes, like filtering or boosting on the language of the document.
 
@@ -3330,14 +3177,13 @@ Indicates that matching in this field should use fast bit vector data structures
 
 See [feature tuning](/en/performance/feature-tuning#when-to-use-fast-search-for-attribute-fields) and [the practical search performance guide](/en/performance/practical-search-performance-guide).
 
-</td>
-    </tr>
-    <tr>
-      <td>normal</td>
-      <td><a id="normal" /> The reverse of `filter`. Matching in this field will use normal data structures and give normal match information for ranking. Used to turn off implicit `rank: filter` when using [match: exact](#exact). If both `filter` and `normal` are set somehow, the effect is as if only `normal` was specified.</td>
-    </tr>
-  </tbody>
-</table>
+</Entry>
+
+<Entry name="normal" id="normal">
+
+The reverse of `filter`. Matching in this field will use normal data structures and give normal match information for ranking. Used to turn off implicit `rank: filter` when using [match: exact](#exact). If both `filter` and `normal` are set somehow, the effect is as if only `normal` was specified.
+
+</Entry>
 
 Related: See the [filter](/en/reference/querying/yql#filter) query annotation for how to annotate query terms as filters.
 
@@ -3352,17 +3198,7 @@ rank [field-name] {
 }
 ```
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Setting</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>filter-threshold</td>
-      <td>
+<Entry name="filter-threshold" id="rank-filter-threshold-filter-threshold">
 
 Threshold value (in the range \[0.0, 1.0\]) deciding when matching in this _index_ field should be treated as a filter. This happens for query terms with [estimated hit ratios](/en/learn/glossary#estimated-hit-ratio) (in the range \[0.0, 1.0\]) that are above the _filter-threshold_. Then, fast bitvector data structures are used, similar to when the field is set to [rank: filter](#filter). This saves CPU and Disk I/O during matching and typically results in faster query evaluation, with the downside being that only a boolean signal is available for ranking (the document being a match or not). [BM25](/en/ranking/bm25) handles this by assuming one occurrence of the query term in the document, and the field length being equal to the average field length.
 
@@ -3372,10 +3208,7 @@ In testing with various text datasets (e.g., Wikipedia), a _filter-threshold_ se
 
 This setting is only relevant for [index](/en/basics/schemas#document-fields) fields, and cannot be used in combination with [rank: filter](#filter). Has no effect in [streaming search](/en/performance/streaming-search#differences-in-streaming-search).
 
-</td>
-    </tr>
-  </tbody>
-</table>
+</Entry>
 
 <a id="rank-element-gap" />
 ### element-gap
@@ -3461,21 +3294,7 @@ Note that all document frequency calculations are done using _content node-local
 
 The body of a `weakand` statement consists of:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>stopword-limit</td>
-      <td>Zero to one</td>
-      <td>
-
-<a id="weakand-stopword-limit" />
+<Entry name="stopword-limit" occurrence="Zero to one" id="weakand-stopword-limit">
 
 A number in the range \[0, 1\]. Represents the maximum [normalized document frequency](/en/learn/glossary#document-frequency-normalized) a query term can have in the corpus (i.e. the ratio of all documents where the term occurs at least once) before it's considered a stopword and dropped entirely from being a part of the `weakAnd` evaluation. This makes matching faster at the cost of potentially producing more hits. Dropped terms are not exposed as part of ranking.
 
@@ -3489,14 +3308,9 @@ This will drop all query terms that occur in at least 60% of the documents.
 
 Using `stopword-limit` is similar to explicitly removing stopwords from the query up front, but has the benefit of dynamically adapting to the actual document corpus and not having to know—or specify—a set of stopwords. [Read more](/en/performance/feature-tuning#posting-lists).
 
-</td>
-    </tr>
-    <tr>
-      <td>adjust-target</td>
-      <td>Zero to one</td>
-      <td>
+</Entry>
 
-<a id="weakand-adjust-target" />
+<Entry name="adjust-target" occurrence="Zero to one" id="weakand-adjust-target">
 
 A number in the range \[0, 1\] representing [normalized document frequency](/en/learn/glossary#document-frequency-normalized). Used to derive a per-query document score threshold, where documents scoring lower than the threshold will not be considered as potential hits from the `weakAnd` operator. The score threshold is selected to be equal to that of the query term whose document frequency is _closest_ to the configured `adjust-target` value.
 
@@ -3514,14 +3328,9 @@ This excludes documents that only have terms that occur in more than approximate
 
 `adjust-target` can be used together with [stopword-limit](#weakand-stopword-limit) to efficiently prune both terms and documents with low significance when processing queries. [Read more](/en/performance/feature-tuning#posting-lists).
 
-</td>
-    </tr>
-    <tr>
-      <td>allow-drop-all</td>
-      <td>Zero to one</td>
-      <td>
+</Entry>
 
-<a id="weakand-allow-drop-all" />
+<Entry name="allow-drop-all" occurrence="Zero to one" id="weakand-allow-drop-all">
 
 A boolean value. The default behavior of `weakAnd` is to always keep at least one term (the least common one) even though it is considered a stopword. This is to avoid dropping all query terms in order to make sure that some hits are produced.
 
@@ -3545,10 +3354,7 @@ This overrides the default behavior of `weakAnd` and allows all query terms to b
 Defaults to `false` if not specified.
 </Warning>
 
-</td>
-    </tr>
-  </tbody>
-</table>
+</Entry>
 
 ## summary-to
 
@@ -3584,36 +3390,25 @@ summary [name] {
 
 The summary _name_ can be skipped if this is set inside a field. The name will then be the same as the name of the source field. _full_ summary is the default. Long field values (like document content fields) should be made _dynamic_. The body of a summary may contain:
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Name</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>full</td>
-      <td>Zero to one</td>
-      <td>Returns the full field value in the summary (the default).</td>
-    </tr>
-    <tr>
-      <td>bolding: on</td>
-      <td>Zero to one</td>
-      <td>Specifies whether the content of this field should be [bolded](#bolding). Only supported for [index](#indexing-index) fields of type string or array&lt;string&gt;.</td>
-    </tr>
-    <tr>
-      <td>dynamic</td>
-      <td>Zero to one</td>
-      <td>Make the value returned in results from this summary field a _dynamic abstract_ of the source field by extracting fragments of text around matching query terms. Matching query terms will also be highlighted, in similarity with the bolding feature. This highlighting is not affected by the query-argument bolding. The default XML element used to highlight query terms is `<hi>` - refer to [bolding](#bolding) for how to configure. _dynamic_ is only supported for [index](#indexing-index) fields of type string or array&lt;string&gt;. For array&lt;string&gt; fields, a dynamic abstract is created per string item in the array.</td>
-    </tr>
-    <tr>
-      <td>source</td>
-      <td>Zero to one</td>
-      <td>
+<Entry name="full" occurrence="Zero to one" id="summary-full">
 
-<a id="source" />
+Returns the full field value in the summary (the default).
+
+</Entry>
+
+<Entry name="bolding: on" occurrence="Zero to one" id="summary-bolding-on">
+
+Specifies whether the content of this field should be [bolded](#bolding). Only supported for [index](#indexing-index) fields of type string or array&lt;string&gt;.
+
+</Entry>
+
+<Entry name="dynamic" occurrence="Zero to one" id="summary-dynamic">
+
+Make the value returned in results from this summary field a _dynamic abstract_ of the source field by extracting fragments of text around matching query terms. Matching query terms will also be highlighted, in similarity with the bolding feature. This highlighting is not affected by the query-argument bolding. The default XML element used to highlight query terms is `<hi>` - refer to [bolding](#bolding) for how to configure. _dynamic_ is only supported for [index](#indexing-index) fields of type string or array&lt;string&gt;. For array&lt;string&gt; fields, a dynamic abstract is created per string item in the array.
+
+</Entry>
+
+<Entry name="source" occurrence="Zero to one" id="source">
 
 Specifies the name of the field or fields from which the value of this summary field should be fetched. If multiple fields are specified, the value will be taken from the first field if that has a value, from the second if the first one is empty, and so on.
 
@@ -3625,12 +3420,9 @@ When this is not specified, the source field is assumed to be the field with the
 
 Refer to [attribute](#add-or-remove-an-existing-document-field-from-document-summary) and [non-attribute](#add-or-remove-a-new-non-attribute-document-field-from-document-summary) fields for modifying a schema.
 
-</td>
-    </tr>
-    <tr>
-      <td>to</td>
-      <td>Zero to one</td>
-      <td>
+</Entry>
+
+<Entry name="to" occurrence="Zero to one" id="summary-to-setting">
 
 Specifies the name of the document summaries that this should be included in.
 
@@ -3640,14 +3432,9 @@ to: [document-summary-name], [document-summary-name], …
 
 This can only be specified in fields, not in the explicit document summaries. When this is not specified, the field will go to the `default` document summary.
 
-</td>
-    </tr>
-    <tr>
-      <td>matched-elements-only</td>
-      <td>Zero to one</td>
-      <td>
+</Entry>
 
-<a id="matched-elements-only" />
+<Entry name="matched-elements-only" occurrence="Zero to one" id="matched-elements-only">
 
 Specifies that only the matched elements in a searchable [array of primitive](#array), [weightedset](#weightedset), [array of struct](#array) or [map type](#map) field are returned as part of document summary. For array of struct or map type fields, this is typically used in accordance with the [sameElement](/en/reference/querying/yql#sameelement) operator, but it can also be used when searching directly on a sub-struct field. It is also supported when the field is [imported](#import-field).
 
@@ -3656,14 +3443,9 @@ See [example use](#map) and example schemas:
 - [matched elements only](https://github.com/vespa-engine/system-test/blob/master/tests/search/matched_elements_only/indexed/test.sd)
 - [array of struct and map type](https://github.com/vespa-engine/system-test/blob/master/tests/search/struct_and_map_types/attribute_fields/test.sd)
 
-</td>
-    </tr>
-    <tr>
-      <td>select-elements-by</td>
-      <td>Zero to one</td>
-      <td>
+</Entry>
 
-<a id="select-elements-by" />
+<Entry name="select-elements-by" occurrence="Zero to one" id="select-elements-by">
 
 Use a summary feature to control which elements in an [array of primitive](#array) or [array of struct](#array) field are returned as part of document summary.
 
@@ -3675,14 +3457,9 @@ The summary feature used must be a tensor with a single mapped dimension. An ele
 
 - [schema example](https://github.com/vespa-engine/system-test/blob/master/tests/search/chunk_selection/test.sd)
 
-</td>
-    </tr>
-    <tr>
-      <td>tokens</td>
-      <td>Zero to one</td>
-      <td>
+</Entry>
 
-<a id="tokens" />
+<Entry name="tokens" occurrence="Zero to one" id="tokens">
 
 Make the value returned in results from this summary field be an array of the tokens indexed in the source field. Multiple tokens at the same location are put into a nested array.
 
@@ -3690,14 +3467,9 @@ The source field must be specified, and it must be an [index](#indexing-index) o
 
 This is mainly useful for [linguistics transformations debugging](/en/querying/text-matching#tokens-example), to correlate query trace with the tokens indexed.
 
-</td>
-    </tr>
-    <tr>
-      <td>struct-field</td>
-      <td>Zero to many</td>
-      <td>
+</Entry>
 
-<a id="document-summary-struct-field" />
+<Entry name="struct-field" occurrence="Zero to many" id="document-summary-struct-field">
 
 Only valid inside a field of "array of struct" or "map of struct" type, inside an explicit [document-summary](#document-summary) block. Selects struct sub-fields to include in this document summary:
 
@@ -3715,10 +3487,7 @@ document-summary mysmallsum {
 
 If not specified all sub-fields will be included. For maps of structs the "key" field must be included, and at least one of the "value.\[name\]" subfields as well.
 
-</td>
-    </tr>
-  </tbody>
-</table>
+</Entry>
 
 Read more about [document summaries](/en/querying/document-summaries).
 
@@ -3749,19 +3518,7 @@ weightedset {
 }
 ```
 
-<table className="vespa-table">
-  <thead>
-    <tr>
-      <th>Property</th>
-      <th>Occurrence</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>create-if-nonexistent</td>
-      <td>Zero to one</td>
-      <td>
+<Entry name="create-if-nonexistent" occurrence="Zero to one" id="weightedset-properties-create-if-nonexistent">
 
 If the weight of a key is adjusted in a document using a partial update increment or decrement command, but the key is currently not present, the command will be ignored by default. Set this to make keys to be created in this case instead. This is useful when the weight is used to represent the count of the key.
 
@@ -3775,15 +3532,13 @@ field tag type weightedset<string> {
 }
 ```
 
-</td>
-    </tr>
-    <tr>
-      <td>remove-if-zero</td>
-      <td>Zero to one</td>
-      <td>This is the companion of `create-if-nonexistent` for the converse case: By default, keys may have zero as weight. With this turned on, keys whose weight is adjusted (or set) to zero will be removed.</td>
-    </tr>
-  </tbody>
-</table>
+</Entry>
+
+<Entry name="remove-if-zero" occurrence="Zero to one" id="weightedset-properties-remove-if-zero">
+
+This is the companion of `create-if-nonexistent` for the converse case: By default, keys may have zero as weight. With this turned on, keys whose weight is adjusted (or set) to zero will be removed.
+
+</Entry>
 
 ## import field
 
