@@ -180,11 +180,10 @@ nav.vespa-tree a:hover { text-decoration: underline; }
 nav.vespa-tree .vespa-tree-types { display: flex; flex-wrap: wrap; column-gap: 0.75rem; color: rgb(107 114 128); padding-left: 1.35rem; }
 nav.vespa-tree .vespa-tree-types a { color: inherit; overflow-wrap: anywhere; }
 .vespa-tree-page { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid rgb(229 231 235); border-radius: 0.75rem; }
-.vespa-tree-panel { font-size: 0.8rem; line-height: 1.4; }
-nav.vespa-tree-panel li.vespa-tree-leaves { display: flex !important; flex-wrap: wrap; column-gap: 0.7rem; padding-left: 1rem !important; }
-nav.vespa-tree-panel li.vespa-tree-leaves a { overflow-wrap: anywhere; }
-.vespa-tree-panel .vespa-tree-title { font-family: var(--font-sans, inherit); font-weight: 600; margin-bottom: 0.25rem; }
+.vespa-tree-panel { font-size: 0.8rem; padding-right: 0.25rem; }
+.vespa-tree-panel .vespa-tree-title { font-family: var(--font-sans, inherit); font-weight: 600; margin-bottom: 0.4rem; }
 .vespa-tree-panel button { all: unset; cursor: pointer; width: 1rem; display: inline-block; color: rgb(156 163 175); }
+.vespa-tree-panel .vespa-tree-spacer { width: 1rem; display: inline-block; }
 .vespa-tree-panel .vespa-tree-active { font-weight: 700; color: var(--primary-light, inherit); }
 /* Below the width where Mintlify shows a right sidebar, it puts the Panel at the top of
    the page instead. The page has the full tree further down, so leave the Panel out. */
@@ -221,54 +220,34 @@ const PageNode = ({ node }) => {
   );
 };
 
-// A list of panel nodes, with each run of elements that have no children of
-// their own wrapped onto shared lines. That keeps long lists, such as the
-// settings of rank-profile, short enough for the sidebar. One component that
-// calls itself, since Mintlify's snippet compiler can't resolve two
-// components that call each other.
-const PanelList = ({ nodes, open, toggle, active }) => {
-  const runs = [];
-  for (const node of nodes) {
-    if (node.isType) continue;
-    const isBranch = node.children.some((child) => !child.isType);
-    if (isBranch) runs.push({ key: node.key, branch: node });
-    else if (runs.length && runs[runs.length - 1].leaves) runs[runs.length - 1].leaves.push(node);
-    else runs.push({ key: node.key, leaves: [node] });
-  }
+const PanelNode = ({ node, open, toggle, active }) => {
+  const children = node.children.filter((child) => !child.isType);
+  const isOpen = open.has(node.key);
   return (
-    <ul>
-      {runs.map((run) => {
-        if (run.leaves) {
-          return (
-            <li key={run.key} className="vespa-tree-leaves">
-              {run.leaves.map((leaf) => (
-                <a key={leaf.key} href={leaf.href} className={active === leaf.key ? "vespa-tree-active" : undefined}>
-                  {leaf.name}
-                </a>
-              ))}
-            </li>
-          );
-        }
-        const node = run.branch;
-        const isOpen = open.has(node.key);
-        return (
-          <li key={run.key}>
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.name}`}
-              onClick={() => toggle(node.key)}
-            >
-              {isOpen ? "▾" : "▸"}
-            </button>
-            <a href={node.href} className={active === node.key ? "vespa-tree-active" : undefined}>
-              {node.name}
-            </a>
-            {isOpen && <PanelList nodes={node.children} open={open} toggle={toggle} active={active} />}
-          </li>
-        );
-      })}
-    </ul>
+    <li>
+      {children.length > 0 ? (
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.name}`}
+          onClick={() => toggle(node.key)}
+        >
+          {isOpen ? "▾" : "▸"}
+        </button>
+      ) : (
+        <span className="vespa-tree-spacer" />
+      )}
+      <a href={node.href} className={active === node.key ? "vespa-tree-active" : undefined}>
+        {node.name}
+      </a>
+      {children.length > 0 && isOpen && (
+        <ul>
+          {children.map((child) => (
+            <PanelNode key={child.key} node={child} open={open} toggle={toggle} active={active} />
+          ))}
+        </ul>
+      )}
+    </li>
   );
 };
 
@@ -283,34 +262,22 @@ const flatten = (nodes, ancestors = [], out = []) => {
 };
 
 const FLAT = flatten(ROOTS);
-const ANCESTORS = new Map(FLAT.map((entry) => [entry.node.key, entry.ancestors]));
-const IS_BRANCH = new Set(
-  FLAT.filter((entry) => entry.node.children.some((child) => !child.isType)).map((entry) => entry.node.key)
-);
-
-// Only one branch is open at a time: the path to the given element, and the
-// element itself when it has children. The tree then fits in the sidebar.
-const pathTo = (key) => {
-  const keys = new Set(ANCESTORS.get(key) || []);
-  if (IS_BRANCH.has(key)) keys.add(key);
-  return keys;
-};
 
 const TreePanel = () => {
+  // schema and its direct children start open
   const [open, setOpen] = useState(() => new Set([ROOTS[0].key]));
   const [active, setActive] = useState(null);
-  const lastActive = useRef(null);
 
   const toggle = (key) =>
     setOpen((previous) => {
-      if (!previous.has(key)) return pathTo(key);
-      // Closing a branch closes everything below it too
-      return new Set(ANCESTORS.get(key) || []);
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
 
   useEffect(() => {
-    // Mark the element whose section the reader is in. When that changes,
-    // show the path to it and close the rest.
+    // Mark the element whose section the reader is in, and open its ancestors.
     // Several tree nodes share an anchor; the first one in the tree wins.
     const sections = [];
     const seen = new Set();
@@ -333,22 +300,45 @@ const TreePanel = () => {
           current = section.entry;
         }
       }
-      const key = current ? current.node.key : null;
-      if (key === lastActive.current) return;
-      lastActive.current = key;
-      setActive(key);
-      setOpen(key === null ? new Set([ROOTS[0].key]) : pathTo(key));
+      setActive(current ? current.node.key : null);
+      if (current) {
+        setOpen((previous) => {
+          if (current.ancestors.every((key) => previous.has(key))) return previous;
+          const next = new Set(previous);
+          current.ancestors.forEach((key) => next.add(key));
+          return next;
+        });
+      }
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);
   }, []);
 
+  // Keep the marked element visible when the tree is taller than the sidebar.
+  // The tree has no scroll area of its own: Mintlify's Panel box scrolls it.
+  // Scroll that box, not the page, so the reader stays where they are.
+  const navRef = useRef(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const box = nav && nav.parentElement;
+    const link = nav && nav.querySelector(".vespa-tree-active");
+    if (!box || !link) return;
+    const boxRect = box.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    if (linkRect.top < boxRect.top + 24) box.scrollTop -= boxRect.top + 24 - linkRect.top;
+    else if (linkRect.bottom > boxRect.bottom - 24) box.scrollTop += linkRect.bottom - boxRect.bottom + 24;
+  }, [active, open]);
+
   return (
-    <nav className="not-prose vespa-tree vespa-tree-panel" aria-label="Schema elements">
+    <nav ref={navRef} className="not-prose vespa-tree vespa-tree-panel" aria-label="Schema elements">
       <style>{STYLE}</style>
       <div className="vespa-tree-title">Schema elements</div>
-      <PanelList nodes={ROOTS} open={open} toggle={toggle} active={active} />
+      <ul>
+        {ROOTS.map((node) => (
+          <PanelNode key={node.key} node={node} open={open} toggle={toggle} active={active} />
+        ))}
+      </ul>
     </nav>
   );
 };
