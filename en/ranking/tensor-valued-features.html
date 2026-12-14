@@ -1,0 +1,400 @@
+---
+# Copyright Vespa.ai. All rights reserved.
+title: "Tensor-valued rank features: labeled"
+---
+
+<p>
+Most <a href="../reference/ranking/rank-features.html">rank features</a> compute a single number:
+<a href="../reference/ranking/rank-features.html#bm25">bm25(title)</a> is the BM25 score of the whole query in
+the <em>title</em> field, and
+<a href="../reference/ranking/rank-features.html#itemRawScore(label)">itemRawScore(mylabel)</a> is the raw score
+of the query items labeled <em>mylabel</em>. To rank on several parts of the query separately, you need one such
+feature per part, and the rank profile must know the parts in advance.
+</p>
+<p>
+A tensor-valued rank feature computes many such numbers at once, as the cells of a
+<a href="tensor-user-guide.html">tensor</a>. The
+<a href="../reference/ranking/rank-features.html#labeled">labeled</a> rank feature gives the scores of the
+<a href="multivalue-query-operators.html#raw-scores-and-query-item-labeling">labeled</a> parts of the query
+in a sparse tensor, with one cell per label, and optionally per field and per element of multi-value fields.
+The query decides which labels exist, and the ranking expression can then weight, combine and select the
+parts with ordinary tensor operations.
+</p>
+<p>
+This guide explains how to label the query, what the <em>labeled</em> feature computes, how to use its tensors
+in ranking expressions, and how it can replace the older features
+<a href="../reference/ranking/rank-features.html#bm25_for_labels">bm25_for_labels</a>,
+<a href="../reference/ranking/rank-features.html#matches_for_labels(name)">matches_for_labels</a>,
+<a href="../reference/ranking/rank-features.html#elementwise-bm25">elementwise(bm25)</a>,
+<a href="../reference/ranking/rank-features.html#elementwise-matches">elementwise(matches)</a>
+and <a href="../reference/ranking/rank-features.html#itemRawScore(label)">itemRawScore</a>.
+</p>
+
+
+<h2 id="labeling-the-query">Labeling the query</h2>
+<p>
+The <em>labeled</em> feature only looks at query items carrying a label. There are three ways to set one:
+</p>
+<ul>
+  <li>The <a href="../reference/querying/yql.html#label">label</a> annotation on a term or another query
+    operator, such as <em>nearestNeighbor</em>, <em>wand</em>, <em>dotProduct</em> or <em>sameElement</em>:
+<pre>{% highlight vespa-yql %}
+select * from doc where
+    title contains ({label: "brand"}"nike") or
+    body contains ({label: "brand"}"nike") or
+    body contains ({label: "color"}"red") or
+    ({label: "semantic", targetHits: 100}nearestNeighbor(embedding, q))
+{% endhighlight %}</pre>
+  </li>
+  <li>The <a href="../reference/querying/yql.html#labeled">labeled</a> query operator, which wraps a sub-query and
+    gives a fixed score when it matches. It is typically used inside
+    <a href="../reference/querying/yql.html#rank">rank</a>, so that it affects ranking but not matching:
+<pre>{% highlight vespa-yql %}
+select * from doc where
+    rank(title contains "shoes",
+         labeled(inStock = true, "inStock", 1.0),
+         labeled(memberDiscountPercent >= 20, "memberDiscount", 2.0))
+{% endhighlight %}</pre>
+  </li>
+  <li>In a <a href="../applications/searchers.html">searcher</a>, with <code>setLabel</code> on the query item.</li>
+</ul>
+<p>
+Several query items may carry the same label, for example the terms of one clause of the query, or the same
+term searching several fields. Their scores are summed in the label's cells.
+</p>
+<p>
+A label can also be made of parts, separated by commas, such as <code>"must,exact"</code> or
+<code>"should,stemmed"</code>. The <em>labeled</em> feature can put each part in its own tensor dimension,
+as shown in <a href="#labels-with-parts">labels with parts</a>.
+</p>
+
+
+<h2 id="the-labeled-feature">The labeled feature</h2>
+<p>
+The feature takes a <em>variant</em>, followed by named arguments that select the dimensions of the
+resulting tensor and which query items to include:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+labeled(bm25, label: l)                          # tensor<float>(l{}): bm25 score per label
+labeled(item, label: l)                          # tensor<float>(l{}): raw score, or 1.0, per label
+labeled(bm25, fields: f, label: l)               # tensor<float>(f{},l{}): per field and label
+labeled(bm25, field: body, elements: e, label: l) # tensor<float>(e{},l{}): per element of body and label
+{% endhighlight %}</pre>
+<p>The two variants decide what the cells hold:</p>
+<ul>
+  <li><code>bm25</code>: the <a href="bm25.html">BM25</a> score of the labeled terms, using the same
+    <a href="../reference/ranking/rank-feature-configuration.html#bm25">rank properties</a> as
+    <code>bm25(<em>field</em>)</code>. Only <a href="../reference/schemas/schemas.html#indexing-index">indexed
+    string fields</a> give scores.</li>
+  <li><code>item</code>: the <a href="multivalue-query-operators.html#raw-scores-and-query-item-labeling">raw
+    score</a> of matching labeled items which produce one, such as the closeness of
+    <em>nearestNeighbor</em>, the dot product of <em>dotProduct</em>, <em>wand</em>,
+    <em>sparseTensorDotProduct</em> and <em>sparseTensorWand</em>, a score from the distance for
+    <em>geoLocation</em>,
+    and the score given to the <em>labeled</em> query operator. Other matching labeled items, such as
+    plain terms and <em>sameElement</em>, count 1.0 per cell.</li>
+</ul>
+<p>The named arguments, which may be given in any order, are:</p>
+<table class="table">
+  <thead>
+    <tr><th>Argument</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>label: <em>dim</em></code></td>
+      <td>Dimension <em>dim</em> holds the whole label.</td></tr>
+    <tr><td><code>label.1: <em>dim</em></code> ... <code>label.4: <em>dim</em></code></td>
+      <td>Dimension <em>dim</em> holds one part of the label. Cannot be combined with <code>label</code>.</td></tr>
+    <tr><td><code>fields: <em>dim</em></code></td>
+      <td>Dimension <em>dim</em> holds the name of the field searched. Without it, the scores are summed over
+        the fields.</td></tr>
+    <tr><td><code>elements: <em>dim</em></code></td>
+      <td>Dimension <em>dim</em> holds the element index (from 0) of multi-value fields. Without it, the
+        scores are for the whole field.</td></tr>
+    <tr><td><code>field: <em>name</em></code></td>
+      <td>Only include query items searching field <em>name</em>.
+        <code>field: "-"</code> selects the <em>labeled</em> query operators, which search no field
+        of their own.</td></tr>
+    <tr><td><code>celltype: <em>type</em></code></td>
+      <td>The cell type of the tensor: <code>double</code>, <code>float</code> (the default),
+        <code>bfloat16</code> or <code>int8</code>.</td></tr>
+  </tbody>
+</table>
+<p>
+One of <code>label</code> and <code>label.1</code> is required, and the dimension names must all be different.
+The tensor type has the dimensions sorted by name. See the
+<a href="../reference/ranking/rank-features.html#labeled">reference</a> for all the details.
+</p>
+<p>
+The tensor is sparse: a cell exists only for a label (and field and element) that actually matched the
+document. Unlabeled query items are not included at all, and a label which did not match has no cell, so
+<code>reduce(..., count)</code> counts the labels which matched, and a missing label reads as 0 when the
+tensor is sliced or multiplied with another tensor.
+</p>
+
+
+<h2 id="an-example">An example</h2>
+<p>
+This schema has two text fields with <em>enable-bm25</em> and an array of text chunks:
+</p>
+<pre>{% highlight vespa-schema-language %}
+schema doc {
+    document doc {
+        field title type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+        field body type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+        field chunks type array<string> {
+            indexing: index | summary
+            index: enable-bm25
+        }
+    }
+    fieldset default {
+        fields: title, body
+    }
+    rank-profile labels {
+        inputs {
+            query(label_weights) tensor<float>(l{})
+        }
+        function label_scores() {
+            expression: labeled(bm25, label: l)
+        }
+        first-phase {
+            expression: sum(label_scores * query(label_weights))
+        }
+        match-features {
+            label_scores
+            labeled(bm25, fields: f, label: l)
+        }
+    }
+}
+{% endhighlight %}</pre>
+<p>
+The query labels its terms, and gives a weight per label in <code>query(label_weights)</code>:
+</p>
+<pre>{% highlight vespa-yql %}
+select * from doc where
+    default contains ({label: "brand"}"nike") or
+    default contains ({label: "product"}"running") or
+    default contains ({label: "product"}"shoes")
+{% endhighlight %}</pre>
+<pre>
+input.query(label_weights)={brand:2.0,product:1.0}
+</pre>
+<p>
+As the <em>default</em> fieldset searches both <em>title</em> and <em>body</em>, each term searches both
+fields. For a document matching <em>nike</em> in the title and <em>running shoes</em> in both fields, the
+match features might be:
+</p>
+<pre>
+"label_scores": {
+  "type": "tensor<float>(l{})",
+  "cells": { "brand": 1.21, "product": 2.85 }
+},
+"labeled(bm25,\"fields:f\",\"label:l\")": {
+  "type": "tensor<float>(f{},l{})",
+  "cells": [
+    { "address": { "f": "title", "l": "brand" }, "value": 1.21 },
+    { "address": { "f": "title", "l": "product" }, "value": 1.62 },
+    { "address": { "f": "body", "l": "product" }, "value": 1.23 }
+  ]
+}
+</pre>
+<p>
+<em>label_scores</em> has the sum over both fields, and the score is
+<code>2.0 * 1.21 + 1.0 * 2.85</code>. There is no cell for <em>brand</em> in <em>body</em>, as
+<em>nike</em> does not occur there. Note how the feature name is normalized in the output, with each named
+argument quoted.
+</p>
+
+
+<h2 id="using-the-tensors">Using the tensors in ranking expressions</h2>
+<p>
+The tensors are used with the ordinary <a href="../reference/ranking/ranking-expressions.html#tensor-functions">tensor
+functions</a>. Some useful patterns:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+# The total score of all labeled terms
+reduce(labeled(bm25, label: l), sum)
+
+# The score of the best matching label, and the number of labels which matched
+reduce(labeled(bm25, label: l), max)
+reduce(labeled(bm25, label: l), count)
+
+# The score of a single label (0 if it did not match)
+labeled(bm25, label: l){l: brand}
+
+# Weight each label with a weight from the query: query(label_weights) has type tensor<float>(l{})
+sum(labeled(bm25, label: l) * query(label_weights))
+
+# Weight each field with a constant: the field weights are tensor<float>(f{})
+sum(labeled(bm25, fields: f, label: l) * tensor<float>(f{}):{title: 2.0, body: 1.0})
+
+# The best element of a multi-value field, over all labels
+reduce(reduce(labeled(bm25, field: chunks, elements: e, label: l), sum, l), max)
+{% endhighlight %}</pre>
+<p>
+As the tensor of a feature is computed once per document, it is cheaper to use one <em>labeled</em> feature in a
+<a href="../reference/schemas/schemas.html#function-rank">function</a> than many scalar features, when the
+query has many labels.
+</p>
+
+
+<h2 id="labels-with-parts">Labels with parts</h2>
+<p>
+With <code>label.1</code> ... <code>label.4</code>, the labels are split on commas, with surrounding
+whitespace removed, and each part goes in its own dimension. This lets a query describe a two-level structure,
+such as clauses and the variants of each clause, and the ranking expression handle each level separately.
+For example, with query items labeled <code>"c1,exact"</code>, <code>"c1,stemmed"</code> and
+<code>"c2,exact"</code>, this sums the scores of the variants of each clause, and weights each clause from the
+query:
+</p>
+<pre>{% highlight vespa-schema-language %}
+rank-profile clauses {
+    inputs {
+        query(clause_weight) tensor<float>(clause{})
+    }
+    function clause_scores() {
+        expression: reduce(labeled(bm25, label.1: clause, label.2: variant), sum, variant)
+    }
+    first-phase {
+        expression: sum(clause_scores * query(clause_weight))
+    }
+}
+{% endhighlight %}</pre>
+<p>
+Parts after the highest <em>N</em> given are disregarded, so with only <code>label.1</code>, the label
+<code>"c1,exact"</code> is in cell <code>c1</code>. A label with fewer parts than the highest <em>N</em> given,
+such as <code>"c3"</code> with both <code>label.1</code> and <code>label.2</code>, gives no cells.
+</p>
+
+
+<h2 id="elements">Elements of multi-value fields</h2>
+<p>
+With <code>elements</code>, the scores are per element of array and map fields, with the element index as label:
+</p>
+<ul>
+  <li>With the <code>bm25</code> variant, each element is scored as a field of its own, using its own length
+    and the average element length
+    (<a href="../reference/ranking/rank-feature-configuration.html#bm25">averageElementLength</a> of
+    <code>bm25(<em>field</em>)</code>).</li>
+  <li>With the <code>item</code> variant, a labeled term in an indexed field gives a cell for each element it
+    matched in, and a labeled <a href="../reference/querying/yql.html#sameelement">sameElement</a> for each
+    element it matched. A <em>sameElement</em> can be labeled like any other operator:
+<pre>{% highlight vespa-yql %}
+select * from doc where
+    persons contains ({label: "john"}sameElement(name contains "john", year = 1980)) or
+    persons contains ({label: "jane"}sameElement(name contains "jane", year > 1985))
+{% endhighlight %}</pre>
+    Then <code>labeled(item, field: persons, elements: e, label: l)</code> tells which elements matched which
+    condition.</li>
+</ul>
+<p>
+A raw score has no element, so it is put in element <code>0</code>, as are matches in single-value fields.
+</p>
+
+<h3 id="plain-array-attributes">Plain array attributes have no element information</h3>
+<p>
+You cannot get per-element information from a plain array <a href="../content/attributes.html">attribute</a>,
+such as a field of type <code>array&lt;string&gt;</code> with <code>indexing: attribute</code>.
+The match data of a term searching it only tells that the document matched, not in which element.
+So with an <code>elements</code> dimension, such a match gives no cell at all, rather than a cell in a
+possibly wrong element. Without an <code>elements</code> dimension, the match gives its cell as usual.
+</p>
+<p>
+Per-element information makes more sense for an array of struct, searched with
+<a href="../reference/querying/yql.html#sameelement">sameElement</a>, as in the <em>persons</em> example above.
+There, all the struct fields of one element share the same element index, so a <em>sameElement</em> condition
+over several struct fields identifies a single element, and its index tells where to find the other fields
+of that same element. With separate plain arrays, such as one array of names and another of years, a query
+condition on one array cannot be tied to the same element of the other, even if the application keeps the
+arrays aligned. So when per-element information is needed from attributes, model the data as an array of
+struct with attribute struct fields, and search it with <em>sameElement</em>.
+</p>
+
+
+<h2 id="raw-scores">Raw scores and the labeled query operator</h2>
+<p>
+The <code>item</code> variant collects the raw scores of the labeled query operators, so that several
+<em>nearestNeighbor</em> or <em>wand</em> items can be combined in one expression without knowing their labels
+in the rank profile:
+</p>
+<pre>{% highlight vespa-ranking-expression %}
+# The best closeness of all the labeled nearestNeighbor items searching field embedding
+reduce(labeled(item, field: embedding, label: l), max)
+
+# The sum of the scores of the labeled() query operators which matched
+reduce(labeled(item, field: "-", label: l), sum)
+{% endhighlight %}</pre>
+<p>
+The <a href="../reference/querying/yql.html#labeled">labeled</a> query operator searches no field of its own.
+In the <em>labeled</em> rank feature it has the field name <code>-</code>, and element <code>0</code>.
+It is included when no <code>field</code> is given, or with <code>field: "-"</code>, and is never included
+by the <code>bm25</code> variant.
+</p>
+
+
+<h2 id="replacing-other-features">Replacing other features</h2>
+<p>
+The <em>labeled</em> feature can compute what several older features do, and more, since the dimensions can
+be combined freely:
+</p>
+<table class="table">
+  <thead>
+    <tr><th>Feature</th><th>With labeled</th><th>Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#bm25_for_labels">bm25_for_labels(<em>F</em>)</a></td>
+      <td><code>labeled(bm25, field: <em>F</em>, label: label)</code></td>
+      <td>The same tensor.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#bm25(field,label)">bm25(field: <em>F</em>, label: <em>L</em>)</a></td>
+      <td><code>labeled(bm25, field: <em>F</em>, label: l){l: <em>L</em>}</code></td>
+      <td>The scalar feature is cheaper when only one label is needed.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#bm25">bm25(<em>F</em>)</a></td>
+      <td><code>reduce(labeled(bm25, field: <em>F</em>, label: l), sum)</code></td>
+      <td>Only when every query term searching <em>F</em> carries exactly one label.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#matches_for_labels(name)">matches_for_labels(<em>F</em>)</a></td>
+      <td><code>labeled(item, field: <em>F</em>, label: label)</code></td>
+      <td>The same cells, but items with a raw score give it instead of 1.0. To get 1.0 in every cell, use
+        <code>map(labeled(item, field: <em>F</em>, label: label), f(x)(1.0))</code>.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#matches_for_labels">matches_for_labels</a></td>
+      <td><code>labeled(item, label: label)</code></td>
+      <td>As above.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#itemRawScore(label)">itemRawScore(<em>L</em>)</a></td>
+      <td><code>labeled(item, label: l){l: <em>L</em>}</code></td>
+      <td>The same, for items producing a raw score. For other matching items, <em>itemRawScore</em> gives 0
+        while <em>labeled</em> gives 1.0.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#elementwise-bm25">elementwise(bm25(<em>F</em>),x,float)</a></td>
+      <td><code>reduce(labeled(bm25, field: <em>F</em>, elements: x, label: l), sum, l)</code></td>
+      <td>Only when every query term searching <em>F</em> carries a label. The rank properties are those of
+        <code>bm25(<em>F</em>)</code>.</td>
+    </tr>
+    <tr>
+      <td><a href="../reference/ranking/rank-features.html#elementwise-matches">elementwise(matches(<em>F</em>),x,float)</a></td>
+      <td><code>reduce(labeled(item, field: <em>F</em>, elements: x, label: l), max, l)</code></td>
+      <td>The same cells, when every <em>sameElement</em> searching <em>F</em> carries a label.</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+The main difference to keep in mind is that <em>labeled</em> only includes labeled query items: to replace
+a feature which covers the whole query, every relevant query item must carry a label. In return, it can
+give what none of the older features can, such as the bm25 score per label and element, the raw scores of
+all the labeled items in one tensor, or the matching elements per <em>sameElement</em> condition.
+</p>
