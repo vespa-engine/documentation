@@ -40,6 +40,14 @@ Proactively closing connections before the server does helps prevent errors caus
 Connections should still be reused for subsequent requests — these timeouts control when idle or long-lived connections are recycled,
 not disabled. Disabling connection reuse entirely would incur the cost of a new TCP connection with TLS handshake for every request.
 
+## Make sure to send correct data on retries
+
+### If you retry a POST, make sure retries have body correctly set
+* E.g. in Go, req.Clone() and shallow copies don't do this.
+* Either rebuild the request from the original bytes, or use req.GetBody(). http.NewRequest with a bytes.Reader, bytes.Buffer or
+strings.Reader sets GetBody automatically.
+* Also make sure Content-Length matches the body you actually send.
+
 ## Prefer HTTP/2
 We recommend *HTTP/2* over *HTTP/1.1*. *HTTP/2* multiplexes multiple concurrent requests over a single connection,
 and its binary protocol is more compact and efficient.
