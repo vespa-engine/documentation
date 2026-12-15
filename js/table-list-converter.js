@@ -17,7 +17,10 @@ $(window).on('load', function() {
   let $table = $('#rank-feature-table');
   let $list = $('<ul id="feature-list"></ul>');
 
-  $table.find('tr').each(function() {
+  // Only the table's own rows: descriptions may contain nested tables
+  $table.find('tr').filter(function() {
+    return $(this).closest('table').is($table);
+  }).each(function() {
     let $row = $(this);
 
     // Check if it's a section heading (h3 inside td)
@@ -29,11 +32,11 @@ $(window).on('load', function() {
     }
 
     // Skip column headers
-    if ($row.hasClass('trx') || $row.find('th').length > 0) {
+    if ($row.hasClass('trx') || $row.children('th').length > 0) {
       return;
     }
 
-    let $tds = $row.find('td');
+    let $tds = $row.children('td');
     if ($tds.length >= 3) {
       let featureName = $tds.eq(0).text().trim();
       let defaultValue = $tds.eq(1).text().trim();
