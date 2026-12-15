@@ -7,7 +7,7 @@ redirect_from:
 
 <p>This document explains how to use structs in Vespa documents.</p>
 
-<h2 id="structs">Structs</h2>
+<h2 id="structs">Structs in schemas</h2>
 
 <p>A <a href="../reference/schemas/schemas.html#struct">struct</a>
 is contained in a document and groups one or more fields into
@@ -19,6 +19,7 @@ Example:
         field sender type string {}
         field recipient type string {}
         field subject type string {}
+        field timestamp type long {}
         field content type string {}
     }
 
@@ -29,6 +30,8 @@ Example:
 In this example the struct is part of an
 <a href="../reference/schemas/schemas.html#array">array</a>.
 A struct can also be used in a <a href="../reference/schemas/schemas.html#map">map</a>.
+In indexed search, a field that is just a single struct (no array or map) can currently only be used for storage;
+such fields can only be searched in <a href="../performance/streaming-search.html">streaming search</a>.
 </p>
 
 
@@ -39,39 +42,148 @@ A <a href="../reference/schemas/schemas.html#struct-field">struct-field</a>
 defines how a given field in a struct should be indexed and searched.
 </p>
 <p>
-Note that though a struct-field refers to a field in a struct, the struct-field itself is defined inside a field.
+  Note that the struct declaration itself only specifies the types of its contents;
+  how each part is indexed is defined inside the declaration of a top-level field using that struct type.
+  Different top-level fields can therefore use parts of the same struct in different ways.
 </p>
 
 <p>
-Using the <em>email</em> struct defined previously (see <a href="../reference/schemas/schemas.html#struct">struct</a>),
-we can define indexing for a specific field, like <em>content</em>:
+  Using the <em>email</em> struct defined previously (see also
+  <a href="../reference/schemas/schemas.html#struct">struct</a>),
+  we can define how to use a specific field, like <em>timestamp</em>:
 </p>
 
 <pre>{% highlight vespa-schema-language %}
     field emails type array<email> {
         indexing: summary
-        struct-field content {
+        struct-field timestamp {
             indexing: attribute
             attribute: fast-search
         }
     }
 {% endhighlight %}</pre>
+<p>
+  This makes it possible to search for all documents containing an email with a timestamp
+  in a given range, for example "last month".
+</p>
+<p>
+  The same attribute declaration also works for a string field like <em>sender</em>.
+  Assuming it contains just the email address of the sender,
+  you can then search for documents containing emails from "user@vespa.ai",
+  or use it in a grouping expression to group by the sender of each email.
+  Grouping treats each element in the array (each email) as one unit;
+  see <a href="../querying/grouping.html#structured-grouping">structured grouping</a>.
+</p>
+<p>
+  For a free-text field such as <em>content</em>, it is usually more useful to tokenize the text
+  and index the words. Since {% include version.html version="8.798.52" %},
+  this is supported for struct fields of type <code>string</code> with <code>indexing: index</code>,
+  and works just like for a field of type <code>array&lt;string&gt;</code>
+  (and mostly like a plain <code>string</code> field).
+  A struct field can be either an attribute or an index, but not both.
+</p>
+<p>
+  A full declaration could look like this:
+</p>
+<pre>{% highlight vespa-schema-language %}
+    field emails type array<email> {
+        indexing: summary
+        struct-field sender {
+            indexing: attribute
+            attribute: fast-search
+        }
+        struct-field recipient {
+            indexing: attribute
+        }
+        struct-field subject {
+            indexing: index
+        }
+        struct-field timestamp {
+            indexing: attribute
+            attribute: fast-search
+        }
+        struct-field content {
+            indexing: index
+        }
+    }
+{% endhighlight %}</pre>
+<p>
+  Here, <em>sender</em> and <em>timestamp</em> are attributes with
+  <a href="../content/attributes.html#fast-search"><code>fast-search</code></a>, since they are used for searching.
+  <em>recipient</em> is not used for searching, only for grouping and in results,
+  so it is an attribute without <code>fast-search</code>, which avoids the cost of building a dictionary for it.
+  <em>subject</em> and <em>content</em> are free text, so they are indexed for text search.
+</p>
 
-<p>The equivalent code (including the struct definition) in Pyvespa is as follows:</p>
+<h3 id="pros-and-cons">Pros and cons for structs vs individual fields</h3>
+<p>
+  In the above example, an array of <em>email</em> structs seems the obvious way to model the data,
+  but it is not always the best choice overall.
+  The alternative is often a set of parallel arrays:
+</p>
+<pre>{% highlight vespa-schema-language %}
+    field emails_sender type array<string> {
+        indexing: attribute
+        attribute: fast-search
+    }
+    field emails_recipient type array<string> {
+        indexing: attribute
+    }
+    field emails_subject type array<string> {
+        indexing: index
+    }
+    field emails_timestamp type array<long> {
+        indexing: attribute
+        attribute: fast-search
+    }
+    field emails_content type array<string> {
+        indexing: index
+    }
+{% endhighlight %}</pre>
+<p>
+  The array-of-struct model has the advantage of matching the semantics of the data more closely:
+  it allows using features like <a href="../reference/querying/yql.html#sameelement"><code>sameElement</code></a>,
+  and grouping treats each element in the array as one unit.
+  However, separate arrays make it possible to use <a href="../writing/partial-updates.html">partial updates</a>
+  on just one of the fields.
+  If each email had a read/unread flag, having to submit the entire email
+  with its contents just to mark it as read would be both cumbersome and inefficient.
+  Similarly, for a <em>product</em> type of item you often want fields like units in stock, price,
+  availability in different regions, or other metadata that should be easy to update.
+</p>
+<p>
+  This becomes even more important if a text field (like <em>content</em> above)
+  is embedded into a vector as part of indexing:
+  submitting the entire email with unchanged content
+  would then trigger a costly embedding operation for no benefit.
+  It also matters when adding new fields:
+  adding and populating an <code>emails_has_been_read</code> array is a standalone operation,
+  but adding a <em>has_been_read</em> field to the <em>email</em> struct
+  requires re-feeding every email in full to populate it.
+</p>
+<p>
+  Separate fields also allow more freedom in their indexing statements:
+  fields defined outside the <code>document</code> block can take the same input
+  and add processing or use alternative settings, for example different linguistics or stemming options.
+</p>
+
+
+<h2 id="pyvespa">Using structs from pyvespa</h2>
+<p>The equivalent of the first example (including the struct definition) in pyvespa is:</p>
 <pre>
     email_struct = Struct(name="email", fields=[
       Field(name="sender", type="string"),
       Field(name="recipient", type="string"),
       Field(name="subject", type="string"),
+      Field(name="timestamp", type="long"),
       Field(name="content", type="string"),
     ])
     emails_field = Field(name="emails",
                     type="array&lt;email&gt;",
                     indexing=["summary"],
-                    struct_fields=[StructField(name="content", indexing=["attribute"], attribute=["fast-search"])]
+                    struct_fields=[StructField(name="timestamp", indexing=["attribute"], attribute=["fast-search"])]
     )
     schema = Schema(name="schema", document=Document())
     schema.add_fields(emails_field)
     schema.document.add_structs(email_struct)
 </pre>
-
