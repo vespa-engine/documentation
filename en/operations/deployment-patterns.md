@@ -6,12 +6,6 @@ redirect_from:
 - /en/cloud/deployment-patterns
 ---
 
-<style>
-img {
-  width: 50%;
-}
-</style>
-
 Vespa Cloud's [automated deployments](automated-deployments.html)
 lets you design CD pipelines for staged rollouts and multi-zone deployments.
 This guide documents some of these patterns.
@@ -21,7 +15,7 @@ This guide documents some of these patterns.
 ## Two regions, two AZs each, sequenced deployment
 This is the simplest pattern, deploy to a set of zones/regions, in a sequence:
 
-![Two regions, two AZs each, sequenced deployment](/assets/img/pipeline-1.png)
+![Two regions, two AZs each, sequenced deployment](/assets/img/deployment/pattern-sequenced.png)
 ```xml
 <deployment version="1.0">
     <prod>
@@ -38,7 +32,7 @@ This is the simplest pattern, deploy to a set of zones/regions, in a sequence:
 ## Two regions, two AZs each, parallel deployment
 Same as above, but deploying all zones in parallel:
 
-![Two regions, two AZs each, parallel deployment](/assets/img/pipeline-2.png)
+![Two regions, two AZs each, parallel deployment](/assets/img/deployment/pattern-parallel.png)
 ```xml
 <deployment version="1.0">
     <prod>
@@ -57,7 +51,7 @@ Same as above, but deploying all zones in parallel:
 ## Two regions, two AZs each, parallel deployment inside region
 Deploy to the use1 region first, both AZs in parallel, then the use2 region, both AZs in parallel:
 
-![Two regions, two AZs each, parallel deployment inside region](/assets/img/pipeline-3.png)
+![Two regions, two AZs each, parallel deployment inside region](/assets/img/deployment/pattern-parallel-region.png)
 ```xml
 <deployment version="1.0">
     <prod>
@@ -77,7 +71,7 @@ Deploy to the use1 region first, both AZs in parallel, then the use2 region, bot
 ## Deploy to a test instance first
 Deploy to a (downscaled) instance first, and add a delay before propagating to later instances and zones.
 
-![With a canary instance](/assets/img/canary-instance-one-app.png)
+![With a canary instance](/assets/img/deployment/pattern-canary.png)
 ```xml
 <deployment version="1.0">
     <instance id="canary">
@@ -118,8 +112,8 @@ In some cases, this is better modeled as different applications:
 The below uses different _applications_ to model the flow, these are completely separate application instances.
 The application owner will model the flow in own tool, and orchestrate deployments to Vespa Cloud as fit:
 
-![canary app](/assets/img/canaryapp.png)
-![prod app](/assets/img/prodapp.png)
+![canary app](/assets/img/deployment/canary.png)
+![prod app](/assets/img/deployment/prod.png)
 
 The important point is, these are two _separate_ deploy commands to Vespa Cloud:
 
