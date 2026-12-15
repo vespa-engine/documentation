@@ -3,7 +3,8 @@
 function scrollToAnchor(hash) {
   if (hash) {
     setTimeout(() => {
-      const $target = $(hash);
+      // Look up the id directly: as a jQuery selector, ids like "itemRawScore(label)" are a syntax error
+      const $target = $(document.getElementById(decodeURIComponent(hash.slice(1))));
       if ($target.length) {
         $('html, body').scrollTop($target.offset().top);
       }
