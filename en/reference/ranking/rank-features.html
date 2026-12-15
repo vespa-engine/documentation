@@ -822,6 +822,10 @@ sum(matches_for_labels(myfield) * query(label_weights))     # weight the matchin
     such as a sub-query wrapped by the <a href="../querying/yql.html#labeled">labeled</a> query operator.
     Use it to see which labeled parts of the query matched when the labels are not tied to a single field.
     </p>
+    <p>
+    See <a href="#labeled">labeled</a> for the raw scores of the matching labeled items, and for matches per
+    field or per element.
+    </p>
   </td></tr>
 
 <tr><td>termDistance(<em>name</em>,<em>x</em>,<em>y</em>).forward</td>
@@ -1337,6 +1341,9 @@ sum(bm25_for_labels(myfield) * query(label_weights))  # weight the labels from t
     {% include note.html content="A single label can be extracted with
     <code>bm25_for_labels(myfield){label:mylabel}</code>, but
     <code>bm25(field: myfield, label: mylabel)</code> is faster since it avoids computing the tensor." %}
+    <p>
+    See <a href="#labeled">labeled</a> for scores per label over several fields, per field or per element.
+    </p>
   </td></tr>
 
 <tr>
@@ -1405,6 +1412,65 @@ sum(bm25_for_labels(myfield) * query(label_weights))  # weight the labels from t
   }
 }
 </pre>
+  </td>
+</tr>
+
+<tr>
+  <td>labeled(<em>variant</em>, <em>name</em>: <em>value</em>, ...)</td>
+  <td>An empty tensor</td>
+  <td>
+    <p id="labeled">
+      A sparse tensor with the scores of the query items carrying a
+      <a href="../../ranking/multivalue-query-operators.html#raw-scores-and-query-item-labeling">query item label</a>,
+      with dimensions chosen by the named arguments.
+      See <a href="../../ranking/tensor-valued-features.html">tensor-valued rank features</a> for examples.
+      Available since {% include version.html version="8.807.48" %}.
+    </p>
+    <p>The first argument is the <em>variant</em>, which decides what the cells hold:</p>
+    <ul>
+      <li><code>bm25</code>: the <a href="#bm25">bm25</a> score of the labeled terms, summed per cell.
+        Only <a href="../schemas/schemas.html#indexing-index">indexed string fields</a> give scores.</li>
+      <li><code>item</code>: the raw score of matching labeled items which produce one, as with
+        <a href="#itemRawScore(label)">itemRawScore</a>, summed per cell; otherwise 1.0 per cell.</li>
+    </ul>
+    <p>The other arguments are named, as <em>name</em>: <em>value</em>, and may be given in any order:</p>
+    <table class="table">
+      <thead>
+        <tr><th>Name</th><th>Value</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>label</code></td><td>Dimension name</td>
+          <td>The dimension holding the whole query item label.</td></tr>
+        <tr><td><code>label.1</code> ... <code>label.4</code></td><td>Dimension name</td>
+          <td><code>label.<em>N</em></code> holds part <em>N</em> of the label, split on <code>,</code>.
+            Requires <code>label.1</code> ... <code>label.<em>N-1</em></code>, and cannot be combined with
+            <code>label</code>. Labels with fewer parts are left out.</td></tr>
+        <tr><td><code>field</code></td><td>Field name</td>
+          <td>Only include query items searching this field. The value <code>"-"</code> (quoted) selects the
+            <a href="../querying/yql.html#labeled">labeled</a> query operators, which search no field of their
+            own; it is only valid with the <code>item</code> variant.</td></tr>
+        <tr><td><code>fields</code></td><td>Dimension name</td>
+          <td>The dimension holding the name of the field searched. The labeled query operators have the field
+            name <code>-</code>.</td></tr>
+        <tr><td><code>elements</code></td><td>Dimension name</td>
+          <td>The dimension holding the element index (from 0) in multi-value fields.</td></tr>
+        <tr><td><code>celltype</code></td><td>Cell type</td>
+          <td>The <a href="tensor.html#tensor-type-spec">cell type</a> of the tensor.
+            Default <code>float</code>.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      One of <code>label</code> and <code>label.1</code> is required, and all dimension names must be different.
+      The dimensions are sorted by name: <code>labeled(bm25, label: l, fields: f)</code> has the type
+      <code>tensor&lt;float&gt;(f{},l{})</code>.
+      The <code>bm25</code> variant uses the <a href="rank-feature-configuration.html#bm25">rank properties</a>
+      of <code>bm25(<em>field</em>)</code> (<code>averageElementLength</code> with <code>elements</code>);
+      without <code>elements</code> the field needs <em>enable-bm25</em>.
+      Raw scores are in element <code>0</code>; a match in a multi-value attribute gives no cell with
+      <code>elements</code>.
+      In match and summary features, the feature name is normalized with each named argument quoted, e.g.
+      <code>labeled(bm25,"fields:f","label:l")</code>.
+    </p>
   </td>
 </tr>
 
