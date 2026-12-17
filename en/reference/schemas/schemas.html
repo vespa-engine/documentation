@@ -80,6 +80,7 @@ Names are <em>identifiers</em>, they must match <code>["a"-"z","A"-"Z", "_"]["a"
             <a href="#alias">alias</a>
             <a href="#attribute">attribute</a>
                 <a href="#distance-metric">distance-metric</a>
+                <a href="#quantization">quantization</a>
             <a href="#bolding">bolding</a>
             <a href="#dictionary">dictionary</a>
             <a href="#explanation-field">explanation</a>
@@ -3129,6 +3130,9 @@ Actions required when <a href="#modifying-schemas">adding or modifying attribute
   Specifies the distance metric to use with the <a href="../querying/yql.html#nearestneighbor">nearestNeighbor</a>
   query operator. Only relevant for tensor attribute fields.
 </td></tr>
+<tr><td><a href="#quantization">quantization</a></td>
+<td><p>Configures quantization of the in-memory representation of dense and mixed tensor attribute fields.</p></td>
+</tr>
 <tr><td>mutable</td><td><p id="mutable">Marks the attribute as a special mutable attribute that can be updated by a
   <a href="#mutate">mutate</a> operation during query evaluation.</p></td>
 </tbody>
@@ -3590,8 +3594,120 @@ with same dimension of size <em>n</em> for all vectors.
   instead of numbers in range <code>[-128,127]</code> both to have a more natural format
   for representing binary data, and to avoid the overhead of parsing a large JSON array of numbers.
 </p>
+<p>
+  Unless you have specific requirements or are operating with input data that is
+  already binarized, prefer using Vespa's <a href="#quantization">quantization</a>
+  support instead, which handles everything for you.
+</p>
 
-
+<h2 id="quantization">quantization</h2>
+<p>Available since {% include version.html version="8.782.30" %}.</p>
+<p>Contained in <a href="#attribute">attribute</a>. Enables quantization of the in-memory
+representation of dense and mixed tensor attributes. This allows for trading significant
+reductions in memory usage against a configurable accuracy loss.</p>
+<pre>{% highlight vespa-schema-language %}
+    quantization {
+        bits: [bits]
+    }
+{% endhighlight %}</pre>
+<table class="table">
+  <thead>
+    <tr><th>property</th>
+    <th>occurrence</th>
+    <th>description</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>bits</td>
+      <td>One</td>
+      <td>
+        <p>
+          Can be 1, 2, 3 or 4. This is the number of bits used per dense dimension in the tensor.
+        </p>
+        <p>
+          Generally speaking, the recall loss incurred from quantization can be expected to
+          decrease quadratically with the number of used bits per dimension. E.g. if the recall
+          at 1 bit is ~77%, recall at 2 bits is expected to be ~88%, at 3 bits ~93% and at 4
+          bits ~96%.
+        </p>
+      </td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  A quantized tensor can be used as if it were a tensor of the full precision type specified
+  in the schema. Vespa takes care of all details around tensor (de-)quantization internally,
+  including type conversions and invoking optimized quantization-specific vectorized kernels for
+  distance computations. This means that, unlike binarization, you do <em>not</em> need to
+  make any changes to the tensor type or the feed/query pipeline to use it. Use the same distance
+  metric, feed format, query tensors, nearest neighbor operators etc. you would have used for
+  a full precision tensor type.
+</p>
+<p>
+  Vespa does not make any assumptions about the distribution of tensors in the data set, and
+  quantization accuracy is not affected by feed order.
+</p>
+<p>
+  Quantized tensor attributes can be used both with and without HNSW indexes, and for both
+  approximate and exact nearest neighbor queries. By default, Vespa evaluates queries against
+  quantized tensors <em>asymmetrically</em>, meaning that the query side has full <code>float</code>
+  precision.</p>
+<p>
+  Quantization is supported for <em>dense</em> and <em>mixed</em> tensor attribute fields.
+  These may be synthetic fields, in which case the tensor type of the synthetic field must
+  match that of the source field. Fully sparse or non-attribute tensors are not supported.
+</p>
+<p>
+  Quantization affects the <em>in-memory</em> representation only. The on-disk document field
+  will always contain the original tensor data in the format specified by the field's tensor type.
+</p>
+<p>
+  A <a href="/en/reference/api/document-v1.html#get">get</a> or <a href="/en/writing/visiting.html">visit</a>
+  of a quantized field will return the <em>full precision</em> tensor data from the document store
+  on disk, not the dequantized attribute data. However, when the attribute is used as input to
+  search queries (attribute features or document summaries) the <em>dequantized</em> tensor
+  representation from the attribute is returned. I.e. this will not cause a read from the disk,
+  but the returned tensor will be an approximation of the original.
+</p>
+<p>
+  The memory overhead of a single quantized tensor (in bytes) can be estimated as 
+  <math xmlns="http://www.w3.org/1998/Math/MathML" display="inline">
+    <mrow>
+      <mo stretchy="false">⌈</mo>
+      <mi>B</mi>
+      <mi>n</mi>
+      <mi mathvariant="normal">/</mi>
+      <mn>8</mn>
+      <mo stretchy="false">⌉</mo>
+      <mo>+</mo>
+      <mi>S</mi>
+    </mrow>
+  </math>
+  where <em>B</em> is the number of bits per dimension, <em>n</em> is the total number of
+  dense dimensions in the tensor type,  and <em>S</em> is the size of a per-tensor floating
+  point scalar used to compensate for errors introduced by quantization (currently 4 bytes).
+  Note that this is a <em>lower bound</em>; internal buffer alignment requirements in the
+  in-memory tensor store may cause actual overhead to be greater. Also note that for indexed
+  tensors the memory used by the HNSW graph structure is not affected by quantization. For
+  sufficiently small quantized tensors it's not unlikely that the HNSW graph may use more
+  memory than then the tensors themselves.
+</p>
+<h3 id="quantization-schema-change-restrictions">Schema-change restrictions</h3>
+<p>
+  The only quantization-related schema changes currently allowed is to turn a non-attribute
+  field into an <code>attribute</code> with quantization also configured as part of the same
+  deployment, or to entirely remove the <code>attribute</code> aspect of the field. It is not
+  possible to change the value of <code>bits</code> or whether quantization is enabled on an
+  attribute. Note that since the original tensor data is kept on disk, removing the attribute
+  aspect of a field does not lose any data.
+</p>
+<p>
+  The configured <a href="#distance-metric">distance-metric</a> affects how quantization is
+  done internally. E.g. the default <a href="#euclidean">euclidean</a> metric optimizes for
+  vector reconstruction accuracy, <a href="#angular">angular</a>, <a href="#dotproduct">dotproduct</a>
+  etc. optimize for inner product precision. As a consequence, the distance metric can't be
+  changed live.
+</p>
 
 <h2 id="bolding">bolding</h2>
 <p>
