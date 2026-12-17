@@ -6,7 +6,8 @@ function scrollToAnchor(hash) {
       // Look up the id directly: as a jQuery selector, ids like "itemRawScore(label)" are a syntax error
       const $target = $(document.getElementById(decodeURIComponent(hash.slice(1))));
       if ($target.length) {
-        $('html, body').scrollTop($target.offset().top);
+        // scrollIntoView respects scroll-margin-top, which keeps the target clear of the sticky navbar
+        $target[0].scrollIntoView();
       }
     }, 0);
   }
@@ -39,11 +40,16 @@ $(window).on('load', function() {
     let $tds = $row.children('td');
     if ($tds.length >= 3) {
       let featureName = $tds.eq(0).text().trim();
+      let featureId = $tds.eq(0).attr('id');
       let defaultValue = $tds.eq(1).text().trim();
       let description = $tds.eq(2).html().trim(); // Keep inner HTML
 
       let $li = $('<li style="margin-left: 1em"></li>');
-      $li.append('<strong>' + featureName + '</strong>');
+      // Keep an anchor id set on the name cell, so links to it still work
+      if (featureId) {
+        $li.attr('id', featureId);
+      }
+      $li.append($('<strong></strong>').text(featureName));
       $li.append('<div>Default: ' + defaultValue + '</div>');
       $li.append('<div> ' + description + '</div>');
 
