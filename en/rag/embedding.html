@@ -141,6 +141,157 @@ schema doc {
 
 
 
+<h2 id="embedding-images">Embedding images</h2>
+
+<p>Available since {% include version.html version="8.804.15" %}</p>
+
+<p>A multimodal embedder embeds images, and texts with images, into the same vector space as texts,
+so that a text can find images, and an image can find texts. These embedders accept images:</p>
+<ul>
+    <li>In Vespa Cloud, the <a href="#voyageai-embedder">VoyageAI embedder</a> with a <code>voyage-multimodal-*</code> model.</li>
+    <li>In Vespa Cloud, the <a href="#gguf-embedder-images">GGUF embedder</a> with a multimodal projector.</li>
+    <li>A <a href="../reference/rag/embedding.html#custom-embedders">custom embedder</a> which accepts images.</li>
+</ul>
+
+<p>An image must be a JPEG, PNG or GIF. The format is detected from the image data,
+and data which is not an image in one of these formats is rejected.</p>
+
+
+<h3 id="embedding-an-image-field">Embedding an image field</h3>
+
+<p>Store images in fields of type <a href="../reference/schemas/schemas.html#raw">raw</a>,
+which are <a href="../reference/schemas/document-json-format.html#raw">fed as base64-encoded strings</a>,
+and embed them like text fields:</p>
+
+<pre>{% highlight vespa-schema-language %}
+schema product {
+
+    document product {
+
+        field title type string {
+            indexing: summary | index
+        }
+
+        field image type raw { }
+
+    }
+
+    field image_embedding type tensor<float>(x[1024]) {
+        indexing: <span class="pre-hilite">input image</span> | embed multimodal | attribute | index
+    }
+
+}
+{% endhighlight %}</pre>
+
+<p>To embed a text and an image together, as one input, separate them by a comma:</p>
+
+<pre>{% highlight vespa-schema-language %}
+field product_embedding type tensor<float>(x[1024]) {
+    indexing: <span class="pre-hilite">input title, input image</span> | embed multimodal | attribute | index
+}
+{% endhighlight %}</pre>
+
+<ul>
+    <li>
+        An input has at most one text and one image, given in either order:
+        the embedder decides the order the model gets them in.
+        Use <a href="../reference/writing/indexing-language.html#arithmetics">.</a> to join several texts into one,
+        as in <code>input title . " " . input description, input image</code>.
+        The comma binds looser than <code>.</code> and <code>||</code>, and tighter than <code>|</code>.
+    </li>
+    <li>
+        A comma-separated input must be passed to <code>embed</code>, the only expression which accepts it.
+    </li>
+    <li>
+        Deployment fails when a provided embedder does not accept the input,
+        such as an image given to an embedder which only embeds text.
+        A custom embedder is not checked at deployment: a document whose input it does not accept fails when it is fed.
+    </li>
+</ul>
+
+<p>A document which lacks the text or the image gets no embedding: the embedding field is not set.
+A blank text, on the other hand, is given to the embedder together with the image.
+To embed the image also when a document has no text, use an empty string in place of the text, with
+<a href="../reference/writing/indexing-language.html#choice">||</a>:</p>
+
+<pre>{% highlight vespa-schema-language %}
+field product_embedding type tensor<float>(x[1024]) {
+    indexing: (input title || ""), input image | embed multimodal | attribute | index
+}
+{% endhighlight %}</pre>
+
+<p>Or embed whatever the document has, the text and the image, or one of them:</p>
+
+<pre>{% highlight vespa-schema-language %}
+field product_embedding type tensor<float>(x[1024]) {
+    indexing: (input title, input image | embed multimodal) || (input title | embed multimodal) || (input image | embed multimodal) | attribute | index
+}
+{% endhighlight %}</pre>
+
+<p>When embedding a text and an image into one embedding,
+a <a href="../writing/partial-updates.html">partial update</a> which changes the text field or the image field should
+assign both fields. The embedding is computed only from the fields in the update,
+not from those already stored, so an update which assigns only the text field or only the image field gives:</p>
+<ul>
+    <li>
+        With <code>input title, input image</code>: no new embedding.
+        The stored one is kept, and no longer matches the fields.
+    </li>
+    <li>
+        With <code>(input title || ""), input image</code>: an update of only the text field gives no new embedding,
+        and an update of only the image field gives an embedding of the image without the stored text.
+    </li>
+    <li>
+        With the fallbacks to the text alone and the image alone: the stored text-and-image embedding is replaced by an embedding of the updated field alone.
+    </li>
+</ul>
+
+
+<h3 id="embedding-an-image-in-a-query">Embedding an image in a query</h3>
+
+<p>In a query, pass an image to <code>embed()</code> as a base64 data URL,
+such as <code>data:image/jpeg;base64,/9j/4AAQ...</code>, in a
+<a href="#embedding-a-query-text">referenced parameter</a>:</p>
+
+<pre>{% highlight json %}
+{
+    "yql": "select * from product where {targetHits:10}nearestNeighbor(image_embedding, q)",
+    "image": "data:image/jpeg;base64,/9j/4AAQ...",
+    "input.query(q)": "embed(multimodal, @image)"
+}
+{% endhighlight %}</pre>
+
+<p>To embed a text and an image together, reference both:</p>
+
+<pre>{% highlight json %}
+{
+    "yql": "select * from product where {targetHits:10}nearestNeighbor(product_embedding, q)",
+    "text": "red shoes",
+    "image": "data:image/jpeg;base64,/9j/4AAQ...",
+    "input.query(q)": "embed(multimodal, @text, @image)"
+}
+{% endhighlight %}</pre>
+
+<ul>
+    <li>
+        For an embedder which accepts images, a value is an image only when it is a base64 data URL of an image; any other value is a text. An embedder which only embeds text gets every value as text.
+        A data URL without <code>;base64</code>, and base64 image data without the <code>data:</code> prefix,
+        fail the query.
+    </li>
+    <li>
+        A text with an image must be given as two references:
+        a quoted text next to a reference, as in <code>embed(multimodal, 'red shoes', @image)</code>, fails the query.
+    </li>
+    <li>
+        A blank text with an image is given to the embedder, while a blank text alone gives a tensor of zeros.
+    </li>
+    <li>
+        Send images in POST requests: an image is usually too large for a request URL.
+    </li>
+</ul>
+
+
+
 <h2 id="provided-embedders">Provided embedders</h2>
 <p>Vespa provides several embedders as part of the platform.</p>
 
@@ -542,6 +693,9 @@ to unit length, making them suitable for cosine similarity and
 <p>See the <a href="../reference/rag/embedding.html#voyageai-embedder-reference-config">reference</a>
 for all configuration parameters.</p>
 
+<p>With a <code>voyage-multimodal-*</code> model, the embedder also embeds images, and texts with images,
+see <a href="#embedding-images">embedding images</a>.</p>
+
 <h4 id="voyageai-embedder-models">VoyageAI embedder models</h4>
 <p>For the complete list of available models and their specifications, see:</p>
 <ul>
@@ -659,6 +813,225 @@ embeddings API to generate embeddings for semantic search.</p>
 <p>Mistral supports output quantization on models that offer it, such as <code>codestral-embed</code>.
     See the <a href="../reference/rag/embedding.html#mistral-embedder-reference-config">reference</a>
     for all configuration parameters.</p>
+
+<h3 id="gguf-embedder">GGUF embedder</h3>
+
+<p>Available since {% include version.html version="8.799" %}</p>
+
+<p>An embedder that runs a <a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">GGUF</a> embedding model
+with <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>.
+GGUF is the model file format of llama.cpp, and many embedding models on Hugging Face are published in it,
+often quantized to fewer bits to use less memory.
+In Vespa Cloud, the model runs in an inference server next to the container;
+in self-managed Vespa, it runs in the container.
+The model file contains the tokenizer, so only the model is configured:</p>
+
+<pre>{% highlight xml %}
+<container id="default" version="1.0">
+    <component id="qwen" type="gguf-embedder">
+        <transformer-model url="https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"/>
+        <normalize>true</normalize>
+        <context-size>2048</context-size>
+        <parallel>4</parallel>
+        <max-tokens>512</max-tokens>
+        <prepend>
+            <query>Instruct: Given a web search query, retrieve relevant passages that answer the query&#10;Query:</query>
+        </prepend>
+    </component>
+</container>
+{% endhighlight %}</pre>
+
+<ul>
+    <li>
+        The <code>transformer-model</code> specifies the <code>.gguf</code> file of the model.
+    </li>
+    <li>
+        By default, the embedder uses the pooling stored in the model file, e.g. last-token pooling for Qwen3-Embedding.
+        Set <code>pooling-strategy</code> only for a model file without a pooling type, or with a wrong one.
+    </li>
+    <li>
+        <code>prepend</code> adds the instructions many embedding models expect before queries or documents.
+        Whitespace in them is kept as written; <code>&amp;#10;</code> is a line break.
+        For other formats, use <a href="#gguf-embedder-prompt-templates">prompt templates</a> instead.
+    </li>
+    <li>
+        llama.cpp embeds <code>parallel</code> inputs at the same time, sharing a context of <code>context-size</code>
+        tokens, so each input gets 512 tokens here. <code>max-tokens</code> truncates longer inputs,
+        which would otherwise fail.
+        Set <code>context-size</code> to what the inputs need: by default it is the context the model was trained with,
+        which can use much more memory.
+    </li>
+    <li>
+        A model which is not a decoder model with last-token pooling, such as a BERT-based model,
+        must also fit each input in <code>physical-max-batch-size</code> tokens, 512 by default.
+        See the <a href="../reference/rag/embedding.html#gguf-embedder-reference-config">reference</a>
+        for these limits, and those Vespa Cloud adds.
+    </li>
+</ul>
+
+<p>The output tensor must have one indexed dimension, e.g. <code>tensor&lt;float&gt;(x[1024])</code>
+for the 1024 values of a Qwen3-Embedding-0.6B embedding.
+Since {% include version.html version="8.811.17" %}, a smaller dimension keeps the first values of the embedding, which is how
+<a href="https://huggingface.co/blog/matryoshka">Matryoshka</a> models such as Qwen3-Embedding give smaller embeddings;
+<code>normalize</code> applies after the cut.
+On a container node with a GPU, the model runs on the GPU by default, with as many layers as fit in its memory.
+Set <code>gpu-layers</code> to the number of model layers to run on the GPU, or to 0 to run the model on CPU only.
+See the <a href="../reference/rag/embedding.html#gguf-embedder-reference-config">reference</a>
+for all configuration parameters.</p>
+
+<h4 id="gguf-embedder-prompt-templates">Prompt templates</h4>
+
+<p>Available since {% include version.html version="8.811.17" %}</p>
+
+<p>Embedding models expect their input in the format they were trained with, such as an instruction before the input,
+fixed text after the input, or special tokens.
+A <code>prompt-template</code> writes out the whole input as the model expects it,
+with the placeholder <code>{text}</code> where the text goes.
+For a multimodal model in Vespa Cloud, <code>{image}</code> marks where the image goes;
+see <a href="#gguf-embedder-images">images with a multimodal projector</a>.
+Qwen3-Embedding, for example, expects an instruction before queries, but not before documents:</p>
+
+<pre>{% highlight xml %}
+<component id="qwen" type="gguf-embedder">
+    <transformer-model url="https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"/>
+    <prompt-template>
+        <query>Instruct: Given a web search query, retrieve relevant passages that answer the query&#10;Query:{text}</query>
+        <document>{text}</document>
+    </prompt-template>
+</component>
+{% endhighlight %}</pre>
+
+<ul>
+    <li>
+        A template holds <code>{text}</code>, <code>{image}</code> or both, each once.
+        A template written directly in <code>prompt-template</code> is for both queries and documents;
+        <code>query</code> and <code>document</code> children give one for each, with the same placeholders.
+    </li>
+    <li>
+        An input gets the template with exactly its placeholders, so add a <code>prompt-template</code>
+        for each combination of placeholders the embedder gets.
+        An input without a template is embedded as it is, and the deployment warns about the inputs
+        the templates leave out: to embed texts as they are on purpose, add the template <code>{text}</code>.
+    </li>
+    <li>
+        The text of a template goes to the model as it is written, with its whitespace and line breaks.
+        Write a template on one line, with <code>&amp;#10;</code> for a line break, as above:
+        the deployment warns about a line break followed by indentation, which is likely XML formatting.
+        In CDATA, special tokens such as <code>&lt;|im_start|&gt;</code> can be written without escaping
+        the <code>&lt;</code>.
+    </li>
+    <li>
+        Special tokens in a template are read as special tokens, and so are special tokens in the input text:
+        e.g. an input containing <code>&lt;|im_end|&gt;</code> may end a chat-formatted user message early.
+    </li>
+    <li>
+        <code>max-tokens</code> counts the fixed text of the template, and truncates only the input text.
+    </li>
+    <li>
+        <code>prepend</code> cannot be combined with prompt templates: put its instruction into the templates.
+    </li>
+</ul>
+
+<h4 id="gguf-embedder-chat-template">Chat template</h4>
+
+<p>Available since {% include version.html version="8.811.17" %}</p>
+
+<p>Some embedding models are trained with their chat template, which the model's <code>.gguf</code> file holds.
+<code>&lt;apply-chat-template&gt;true&lt;/apply-chat-template&gt;</code> puts each input into the chat template
+as the user message and adds the start of the model's reply. A prompt template or <code>prepend</code>, if any,
+is applied first. <code>system-prompt</code> sets the system message for both queries and documents,
+or one for each with <code>query</code> and <code>document</code> children:</p>
+
+<pre>{% highlight xml %}
+<component id="chat" type="gguf-embedder">
+    <transformer-model path="models/embedding-model.gguf"/>
+    <apply-chat-template>true</apply-chat-template>
+    <system-prompt>
+        <query>Retrieve passages relevant to the user's query.</query>
+        <document>Represent the passage for retrieval.</document>
+    </system-prompt>
+</component>
+{% endhighlight %}</pre>
+
+<ul>
+    <li>
+        When the container starts, the embedder applies the chat template once for queries and once for documents,
+        and reuses the result for every input. If the chat template does not contain the user message
+        exactly once and unchanged, the embedder fails to start.
+    </li>
+    <li>
+        Without a system prompt, the model's chat template decides the system message:
+        many add a default one, e.g. <em>You are a helpful assistant.</em>
+        <code>system-prompt</code> without <code>apply-chat-template</code> fails the deployment.
+    </li>
+    <li>
+        If <code>apply-chat-template</code> is set but the model file has no chat template, llama.cpp uses a generic one
+        (ChatML), which the model is likely not trained with.
+        The embedder then logs a warning when the container starts.
+        Remove <code>apply-chat-template</code> and write the model's format in <code>prompt-template</code> instead.
+    </li>
+    <li>
+        The embedder does not trim inputs or templates, even where the model's chat template would,
+        so whitespace at the start or end of a template or input stays.
+    </li>
+    <li>
+        Some chat templates put the current date into the prompt, e.g. those of Llama 3.2 Instruct models.
+        The embedder applies the chat template when it starts, so embeddings then depend on when the container started.
+    </li>
+    <li>
+        Chat template variables, such as <code>enable_thinking</code>, cannot be set,
+        and no text can be added after the start of the model's reply.
+        For a model which needs these, write the whole format in <code>prompt-template</code> instead.
+    </li>
+</ul>
+
+{% include chip-cloud.html %}
+<h4 id="gguf-embedder-images">Images with a multimodal projector</h4>
+
+<p>A multimodal embedding model, with the multimodal projector that llama.cpp calls <em>mmproj</em>,
+embeds images, and texts with images, into the same space as texts.
+The projector is a separate <code>.gguf</code> file published with the model, and must have a vision encoder.
+Image embedding is only available in Vespa Cloud: elsewhere, the embedder warns at deployment
+and embeds text only.</p>
+
+<pre>{% highlight xml %}
+<component id="multimodal" type="gguf-embedder">
+    <transformer-model path="models/embedding-model.gguf"/>
+    <multimodal-projector path="models/mmproj.gguf"/>
+</component>
+{% endhighlight %}</pre>
+
+<ul>
+    <li>
+        Without <a href="#gguf-embedder-prompt-templates">prompt templates</a>, a text with an image is the text,
+        a space, and the image. A <code>prepend</code> instruction comes before images too.
+    </li>
+    <li>
+        For another layout, write the model's format in prompt templates, where the place of <code>{image}</code>
+        sets the order, e.g. <code>&lt;prompt-template&gt;{image}{text}&lt;/prompt-template&gt;</code>.
+        This template is not used for texts alone or images alone: add templates for those too,
+        if the embedder gets them.
+    </li>
+    <li>
+        A blank text with an image is embedded as the image alone.
+    </li>
+    <li>
+        With a <a href="#gguf-embedder-chat-template">chat template</a>, inputs with images become the user message
+        of the chat template, like texts.
+    </li>
+    <li>
+        <code>max-tokens</code> truncates only the text of an input with an image, since llama.cpp does not count
+        the tokens of an image before embedding it.
+    </li>
+    <li>
+        <code>image-min-tokens</code> and <code>image-max-tokens</code> set how many tokens an image becomes,
+        for models that support a dynamic resolution. llama.cpp may lower them to fit
+        <code>physical-max-batch-size</code>, and the deployment warns when that may happen.
+    </li>
+</ul>
+
+<p>See <a href="#embedding-images">embedding images</a> for how to embed image fields, and images in queries.</p>
+
 
 <h2 id="embedder-performance">Embedder performance</h2>
 
