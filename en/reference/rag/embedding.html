@@ -784,7 +784,7 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
 </table>
 
 <h2 id="gguf-embedder">GGUF embedder</h2>
-<p>Available since {% include version.html version="8.799" %}</p>
+<p>Available since {% include version.html version="8.798.33" %}</p>
 <p>
   An embedder that runs an embedding model in <a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">GGUF</a> format
   with <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>.
@@ -810,6 +810,7 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
   <code>image-min-tokens</code>, <code>image-max-tokens</code>, <code>pooling-strategy</code>, <code>parallel</code>,
   <code>context-size</code>, the batch sizes, <code>gpu-layers</code>, the thread counts and <code>seed</code>
   are passed to llama.cpp.
+  The llama.cpp <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">server options</a> describe them.
   Unset options use the llama.cpp defaults, or the defaults stored in the model file.
 </p>
 <table class="table">
@@ -834,10 +835,11 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>multimodal-projector</td>
       <td>Optional</td>
       <td>{% include chip-cloud.html %}
-        The multimodal projector of the model (llama.cpp's <code>mmproj</code>), a <code>.gguf</code> file
-        with a vision encoder, which lets the embedder embed images, and texts with images.
-        Given by <code>path</code>, <code>url</code> or <code>secret-ref</code>; it has no <code>model-id</code>.
-        Only Vespa Cloud loads the projector: elsewhere, the deployment warns and the embedder embeds text only.
+        The multimodal projector of the model (llama.cpp's <a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md"><code>mmproj</code></a>),
+        a <code>.gguf</code> file with a vision encoder.
+        Given by <code>path</code>, or by <code>url</code> with an optional <code>secret-ref</code>.
+        It has no <code>model-id</code>.
+        See <a href="../../rag/embedding.html#gguf-embedder-images">images with a multimodal projector</a>.
         Available since {% include version.html version="8.804.6" %}.</td>
       <td><a href="#model-config-reference">model-type</a></td>
       <td>None</td>
@@ -845,7 +847,7 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
     <tr>
       <td>image-min-tokens</td>
       <td>One</td>
-      <td>The minimum number of tokens an image becomes, for models with a dynamic resolution.
+      <td>The minimum number of tokens per image, for models with a dynamic resolution.
         Must not be above <code>image-max-tokens</code>.</td>
       <td>numeric</td>
       <td>From the projector</td>
@@ -853,23 +855,20 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
     <tr>
       <td>image-max-tokens</td>
       <td>One</td>
-      <td>The maximum number of tokens an image becomes, for models with a dynamic resolution.
-        llama.cpp lowers the image tokens without an error: to half of <code>physical-max-batch-size</code>
-        for a model which must read an input in one physical batch, and to <code>physical-max-batch-size</code>
-        for a projector which needs non-causal attention. The deployment warns when that may happen.</td>
+      <td>The maximum number of tokens per image, for models with a dynamic resolution.
+        llama.cpp may lower it to fit <code>physical-max-batch-size</code>, and the deployment warns when that may happen.
+        See <a href="../../rag/embedding.html#gguf-embedder-images">images with a multimodal projector</a>.</td>
       <td>numeric</td>
       <td>From the projector</td>
     </tr>
     <tr>
       <td>max-tokens</td>
       <td>One</td>
-      <td>The maximum number of tokens of an input, counting the fixed text around it:
-        the prepended instruction, the prompt template and the chat template.
-        Longer inputs are truncated: only the input text is shortened, and an input without fixed text is cut at the end.
-        In an input with an image, only the text is truncated, so that the text and the fixed text fit,
-        without counting the image, since llama.cpp does not count the tokens of an image before embedding it.
-        Without it, inputs are not truncated, and an input which does not fit the limits of llama.cpp
-        (see <code>context-size</code> and <code>physical-max-batch-size</code>) fails.</td>
+      <td>The maximum number of tokens of an input, including the fixed text of <code>prepend</code>,
+        the prompt template and the chat template.
+        Vespa truncates a longer input by shortening only the input text.
+        The tokens of an image are not counted.
+        Without it, an input which does not fit <code>context-size</code> or <code>physical-max-batch-size</code> fails.</td>
       <td>numeric</td>
       <td>No truncation</td>
     </tr>
@@ -878,9 +877,11 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>One</td>
       <td>Normalize the embedding vector to unit length (L2 norm),
         after cutting it to the size of the output tensor.
-        Use <code>true</code> with the <code>angular</code>, <code>prenormalized-angular</code>
-        or <code>dotproduct</code> <a href="../schemas/schemas.html#distance-metric">distance metrics</a>
-        unless the model normalizes its output already.</td>
+        llama.cpp returns embeddings of unit length.
+        Use <code>true</code> when the output tensor is smaller than the model's embedding,
+        with the <code>prenormalized-angular</code> or <code>dotproduct</code>
+        <a href="../schemas/schemas.html#distance-metric">distance metrics</a>.
+        See the <a href="../../rag/embedding.html#gguf-embedder">GGUF embedder</a> guide.</td>
       <td>boolean</td>
       <td>false</td>
     </tr>
@@ -888,28 +889,22 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>pooling-strategy</td>
       <td>One</td>
       <td>How the token embeddings are pooled into one vector: <code>mean</code>, <code>cls</code> or <code>last</code>.
-        Without it, the pooling the model was trained with, as stored in the model file, is used.
-        Set it only for a model file which has no pooling, or a wrong one.
-        <code>none</code> is not supported, since the embedder returns one vector per input;
-        in Vespa Cloud, deployment fails with it.</td>
+        Without it, the embedder uses the pooling stored in the model file.
+        <code>none</code> is not supported, and fails the deployment in Vespa Cloud.</td>
       <td>string</td>
       <td>From the model</td>
     </tr>
     <tr>
       <td>prepend</td>
       <td>Optional</td>
-      <td>Instructions which are prepended to the input text before tokenization and inference.
-        Useful for models that have been trained with specific prompt instructions, such as a query instruction.
+      <td>Instructions which are prepended to the input, for models trained with instructions.
         <ul>
           <li>Element &lt;query&gt; - Optional query prepend instruction.</li>
           <li>Element &lt;document&gt; - Optional document prepend instruction.</li>
         </ul>
-        With a <code>multimodal-projector</code>, the instruction comes before images too,
-        and a text with an image is the instruction, the text, a space, and the image.
-        Whitespace in the instructions is kept as written. Use <code>&amp;#10;</code> for a line break.
-        An instruction cannot contain <code>{text}</code>, <code>{image}</code> or other text in braces, such as <code>{name}</code>.
-        Cannot be used with <code>prompt-template</code>. With <code>apply-chat-template</code>, the instruction and the
-        input are the user message.
+        With a <code>multimodal-projector</code>, the instruction also comes before images.
+        A placeholder fails the deployment.
+        Cannot be used with <code>prompt-template</code>.
       </td>
       <td>Optional &lt;query&gt; &lt;document&gt; elements.</td>
       <td></td>
@@ -917,15 +912,12 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
     <tr>
       <td>prompt-template</td>
       <td>Zero or more</td>
-      <td>The layout of an input: text with the placeholders <code>{text}</code> and <code>{image}</code>,
-        each at most once, and at least one of them. Text directly in the element is a template for both queries and
-        documents; the optional elements &lt;query&gt; and &lt;document&gt; give one for each, with the same placeholders.
-        An input gets the template with exactly its placeholders. There can be only one query template and one document template
-        for each combination of placeholders: a template for both queries and documents conflicts with a
-        &lt;query&gt; or &lt;document&gt; template with the same placeholders.
-        An input without a template is embedded as it is: <code>{text}</code>, <code>{image}</code>, or
-        <code>{text} {image}</code>; the deployment warns about the inputs that the prompt templates leave out.
-        The text goes to the model as written, with whitespace and line breaks. Use <code>&amp;#10;</code> for a line break, and CDATA to write special tokens without escaping.
+      <td>A template for the input, with the placeholders <code>{text}</code>, <code>{image}</code> or both, each once.
+        Other placeholders fail the deployment.
+        Text directly in the element is for both queries and documents.
+        The &lt;query&gt; and &lt;document&gt; elements give one template for each.
+        An input uses the template with exactly its placeholders.
+        Each combination of placeholders can have one query template and one document template.
         Cannot be used with <code>prepend</code>, and <code>{image}</code> needs <code>multimodal-projector</code>.
         See <a href="../../rag/embedding.html#gguf-embedder-prompt-templates">prompt templates</a>.
         Available since {% include version.html version="8.811.17" %}.</td>
@@ -935,8 +927,8 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
     <tr>
       <td>apply-chat-template</td>
       <td>One</td>
-      <td>Whether to put each input, laid out by its prompt template or <code>prepend</code>, into the chat template
-        of the model file as the user message.
+      <td>Whether to put each input into the chat template of the model file, as the user message.
+        The embedder applies the prompt template or <code>prepend</code> first.
         See <a href="../../rag/embedding.html#gguf-embedder-chat-template">chat template</a>.
         Available since {% include version.html version="8.811.17" %}.</td>
       <td>boolean</td>
@@ -945,8 +937,9 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
     <tr>
       <td>system-prompt</td>
       <td>Optional</td>
-      <td>The system message of the chat template. Text directly in the element is for both queries and documents;
-        the optional elements &lt;query&gt; and &lt;document&gt; give one for each.
+      <td>The system message of the chat template.
+        Text directly in the element is for both queries and documents.
+        The &lt;query&gt; and &lt;document&gt; elements give one for each.
         Requires <code>apply-chat-template</code>: the deployment fails without it.</td>
       <td>string, or optional &lt;query&gt; &lt;document&gt; elements</td>
       <td>The chat template's default</td>
@@ -963,11 +956,11 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
     <tr>
       <td>context-size</td>
       <td>One</td>
-      <td>The total context, in tokens, shared by the parallel inputs.
-        Each input must fit in its share. In Vespa Cloud, the share must be at least
+      <td>The size of the context in tokens.
+        The parallel inputs share the context, and each input must fit in its share. In Vespa Cloud, the share must be at least
         <code>physical-max-batch-size</code>.
-        0 means the context the model was trained with, which may be large for
-        models made for long inputs: set it to what the inputs need.</td>
+        0 means the context the model was trained with.
+        Set it to what the inputs need.</td>
       <td>numeric</td>
       <td>0</td>
     </tr>
@@ -982,9 +975,8 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>physical-max-batch-size</td>
       <td>One</td>
       <td>The physical maximum batch size in tokens, llama.cpp's <code>ubatch-size</code>.
-        Unless the model is a decoder model with last-token pooling, such as Qwen3-Embedding,
-        llama.cpp processes each input in one physical batch, so this is also the longest input accepted.
-        This applies to BERT-based models, for example, and to any model with <code>mean</code> or <code>cls</code> pooling.
+        Unless the model is a decoder model with last-token pooling,
+        no input can be longer than this.
         -1 means the llama.cpp default, 512.</td>
       <td>numeric</td>
       <td>-1</td>
