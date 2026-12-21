@@ -783,6 +783,238 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
   </tbody>
 </table>
 
+<h2 id="gguf-embedder">GGUF embedder</h2>
+<p>Available since {% include version.html version="8.798.33" %}</p>
+<p>
+  An embedder that runs an embedding model in <a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">GGUF</a> format
+  with <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>.
+</p>
+<p>
+  The GGUF embedder is configured in <a href="../applications/services/services.html">services.xml</a>,
+  within the <code>container</code> tag:
+</p>
+<pre>{% highlight xml %}
+<container id="default" version="1.0">
+    <component id="gguf" type="gguf-embedder">
+        <transformer-model url="my-url"/>
+        <normalize>true</normalize>
+        <prepend>
+            <query>query: </query>
+        </prepend>
+    </component>
+</container>
+{% endhighlight %}</pre>
+
+<h3 id="gguf-embedder-reference-config">GGUF embedder reference config</h3>
+<p>
+  <code>image-min-tokens</code>, <code>image-max-tokens</code>, <code>pooling-strategy</code>, <code>parallel</code>,
+  <code>context-size</code>, the batch sizes, <code>gpu-layers</code>, the thread counts and <code>seed</code>
+  are passed to llama.cpp.
+  The llama.cpp <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">server options</a> describe them.
+  Unset options use the llama.cpp defaults, or the defaults stored in the model file.
+</p>
+<table class="table">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Occurrence</th>
+      <th>Description</th>
+      <th>Type</th>
+      <th>Default</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>transformer-model</td>
+      <td>One</td>
+      <td><strong>Required</strong>. The embedding model, a single <code>.gguf</code> file.</td>
+      <td><a href="#model-config-reference">model-type</a></td>
+      <td>N/A</td>
+    </tr>
+    <tr>
+      <td>multimodal-projector</td>
+      <td>Optional</td>
+      <td>{% include chip-cloud.html %}
+        The multimodal projector of the model (llama.cpp's <a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md"><code>mmproj</code></a>),
+        a <code>.gguf</code> file with a vision encoder.
+        Given by <code>path</code>, or by <code>url</code> with an optional <code>secret-ref</code>.
+        It has no <code>model-id</code>.
+        See <a href="../../rag/embedding.html#gguf-embedder-images">images with a multimodal projector</a>.
+        Available since {% include version.html version="8.804.6" %}.</td>
+      <td><a href="#model-config-reference">model-type</a></td>
+      <td>None</td>
+    </tr>
+    <tr>
+      <td>image-min-tokens</td>
+      <td>One</td>
+      <td>The minimum number of tokens per image, for models with a dynamic resolution.
+        Must not be above <code>image-max-tokens</code>.</td>
+      <td>numeric</td>
+      <td>From the projector</td>
+    </tr>
+    <tr>
+      <td>image-max-tokens</td>
+      <td>One</td>
+      <td>The maximum number of tokens per image, for models with a dynamic resolution.
+        llama.cpp may lower it to fit <code>physical-max-batch-size</code>, and the deployment warns when that may happen.
+        See <a href="../../rag/embedding.html#gguf-embedder-images">images with a multimodal projector</a>.</td>
+      <td>numeric</td>
+      <td>From the projector</td>
+    </tr>
+    <tr>
+      <td>max-tokens</td>
+      <td>One</td>
+      <td>The maximum number of tokens of an input, including the fixed text of <code>prepend</code>,
+        the prompt template and the chat template.
+        Vespa truncates a longer input by shortening only the input text.
+        The tokens of an image are not counted.
+        Without it, an input which does not fit <code>context-size</code> or <code>physical-max-batch-size</code> fails.</td>
+      <td>numeric</td>
+      <td>No truncation</td>
+    </tr>
+    <tr>
+      <td>normalize</td>
+      <td>One</td>
+      <td>Normalize the embedding vector to unit length (L2 norm),
+        after cutting it to the size of the output tensor.
+        llama.cpp returns embeddings of unit length.
+        Use <code>true</code> when the output tensor is smaller than the model's embedding,
+        with the <code>prenormalized-angular</code> or <code>dotproduct</code>
+        <a href="../schemas/schemas.html#distance-metric">distance metrics</a>.
+        See the <a href="../../rag/embedding.html#gguf-embedder">GGUF embedder</a> guide.</td>
+      <td>boolean</td>
+      <td>false</td>
+    </tr>
+    <tr>
+      <td>pooling-strategy</td>
+      <td>One</td>
+      <td>How the token embeddings are pooled into one vector: <code>mean</code>, <code>cls</code> or <code>last</code>.
+        Without it, the embedder uses the pooling stored in the model file.
+        <code>none</code> is not supported, and fails the deployment in Vespa Cloud.</td>
+      <td>string</td>
+      <td>From the model</td>
+    </tr>
+    <tr>
+      <td>prepend</td>
+      <td>Optional</td>
+      <td>Instructions which are prepended to the input, for models trained with instructions.
+        <ul>
+          <li>Element &lt;query&gt; - Optional query prepend instruction.</li>
+          <li>Element &lt;document&gt; - Optional document prepend instruction.</li>
+        </ul>
+        With a <code>multimodal-projector</code>, the instruction also comes before images.
+        A placeholder fails the deployment.
+        Cannot be used with <code>prompt-template</code>.
+      </td>
+      <td>Optional &lt;query&gt; &lt;document&gt; elements.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>prompt-template</td>
+      <td>Zero or more</td>
+      <td>A template for the input, with the placeholders <code>{text}</code>, <code>{image}</code> or both, each once.
+        Other placeholders fail the deployment.
+        Text directly in the element is for both queries and documents.
+        The &lt;query&gt; and &lt;document&gt; elements give one template for each.
+        An input uses the template with exactly its placeholders.
+        Each combination of placeholders can have one query template and one document template.
+        Cannot be used with <code>prepend</code>, and <code>{image}</code> needs <code>multimodal-projector</code>.
+        See <a href="../../rag/embedding.html#gguf-embedder-prompt-templates">prompt templates</a>.
+        Available since {% include version.html version="8.811.17" %}.</td>
+      <td>string, or optional &lt;query&gt; &lt;document&gt; elements</td>
+      <td>No template</td>
+    </tr>
+    <tr>
+      <td>apply-chat-template</td>
+      <td>One</td>
+      <td>Whether to put each input into the chat template of the model file, as the user message.
+        The embedder applies the prompt template or <code>prepend</code> first.
+        See <a href="../../rag/embedding.html#gguf-embedder-chat-template">chat template</a>.
+        Available since {% include version.html version="8.811.17" %}.</td>
+      <td>boolean</td>
+      <td>false</td>
+    </tr>
+    <tr>
+      <td>system-prompt</td>
+      <td>Optional</td>
+      <td>The system message of the chat template.
+        Text directly in the element is for both queries and documents.
+        The &lt;query&gt; and &lt;document&gt; elements give one for each.
+        Requires <code>apply-chat-template</code>: the deployment fails without it.</td>
+      <td>string, or optional &lt;query&gt; &lt;document&gt; elements</td>
+      <td>The chat template's default</td>
+    </tr>
+    <tr>
+      <td>parallel</td>
+      <td>One</td>
+      <td>The number of inputs llama.cpp embeds at the same time.
+        They share the context, so each gets <code>context-size</code> divided by <code>parallel</code> tokens.
+        In Vespa Cloud, it must divide <code>physical-max-batch-size</code>.</td>
+      <td>numeric</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>context-size</td>
+      <td>One</td>
+      <td>The size of the context in tokens.
+        The parallel inputs share the context, and each input must fit in its share. In Vespa Cloud, the share must be at least
+        <code>physical-max-batch-size</code>.
+        0 means the context the model was trained with.
+        Set it to what the inputs need.</td>
+      <td>numeric</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>logical-max-batch-size</td>
+      <td>One</td>
+      <td>The logical maximum batch size in tokens, llama.cpp's <code>batch-size</code>. -1 means the llama.cpp default.</td>
+      <td>numeric</td>
+      <td>-1</td>
+    </tr>
+    <tr>
+      <td>physical-max-batch-size</td>
+      <td>One</td>
+      <td>The physical maximum batch size in tokens, llama.cpp's <code>ubatch-size</code>.
+        Unless the model is a decoder model with last-token pooling,
+        no input can be longer than this.
+        -1 means the llama.cpp default, 512.</td>
+      <td>numeric</td>
+      <td>-1</td>
+    </tr>
+    <tr>
+      <td>gpu-layers</td>
+      <td>One</td>
+      <td>The number of model layers to run on a GPU. 0 runs the model on CPU only.
+        -1 runs as many layers on the GPU as fit in its memory, if the node has a GPU.</td>
+      <td>numeric</td>
+      <td>-1</td>
+    </tr>
+    <tr>
+      <td>threads</td>
+      <td>One</td>
+      <td>The number of CPU threads used for inference. A positive value is a number of threads,
+        a negative value a share of the CPU cores, e.g. -1 for all cores and -0.5 for half of them,
+        and 0 means the llama.cpp default.</td>
+      <td>numeric</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>batch-threads</td>
+      <td>One</td>
+      <td>The number of CPU threads used for batch and prompt processing, with values as for <code>threads</code>.</td>
+      <td>numeric</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>seed</td>
+      <td>One</td>
+      <td>The seed of llama.cpp's random number generator. -1 means a random seed.</td>
+      <td>numeric</td>
+      <td>-1</td>
+    </tr>
+  </tbody>
+</table>
+
 <h2 id="huggingface-tokenizer-embedder">Huggingface tokenizer embedder</h2>
   <p>
     The Huggingface tokenizer embedder is configured in <a href="../applications/services/services.html">services.xml</a>,
