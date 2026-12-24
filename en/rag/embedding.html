@@ -838,9 +838,6 @@ A GGUF file holds both the model and its tokenizer:</p>
     <component id="qwen" type="gguf-embedder">
         <transformer-model url="https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"/>
         <normalize>true</normalize>
-        <context-size>2048</context-size>
-        <parallel>4</parallel>
-        <max-tokens>512</max-tokens>
         <prepend>
             <query>Instruct: Given a web search query, retrieve relevant passages that answer the query&#10;Query:</query>
         </prepend>
@@ -862,15 +859,14 @@ A GGUF file holds both the model and its tokenizer:</p>
         For other formats, use <a href="#gguf-embedder-prompt-templates">prompt templates</a> instead.
     </li>
     <li>
-        llama.cpp embeds <code>parallel</code> inputs at the same time, sharing a context of <code>context-size</code>
-        tokens, so each input gets 512 tokens here. <code>max-tokens</code> truncates longer inputs.
-        Set <code>context-size</code> to what the inputs need.
+        <code>max-tokens</code> truncates longer inputs, to 511 tokens by default.
+        Vespa sizes llama.cpp's context and batches for inputs of <code>max-tokens</code>.
+        Raise it for longer inputs, at the cost of more memory.
     </li>
     <li>
-        Each input must also fit in <code>physical-max-batch-size</code> tokens, 512 by default.
-        Only decoder models with last-token pooling, such as Qwen3-Embedding, do not have this limit.
-        See the <a href="../reference/rag/embedding.html#gguf-embedder-reference-config">reference</a>
-        for these limits, and those Vespa Cloud adds.
+        <code>concurrency</code> sets how many inputs the model embeds at the same time, 1 by default.
+        Raise it for a higher throughput.
+        Each input gets its own part of the context, so memory grows with the concurrency.
     </li>
 </ul>
 
@@ -879,8 +875,7 @@ for the 1024 values of a Qwen3-Embedding-0.6B embedding.
 Since {% include version.html version="8.811.17" %}, a smaller dimension keeps the first values of the embedding.
 Use it with <a href="https://huggingface.co/blog/matryoshka">Matryoshka</a> models, such as Qwen3-Embedding.
 Set <code>normalize</code> to <code>true</code> to give the shorter embedding unit length.
-On a container node with a GPU, the model runs on the GPU by default, with as many layers as fit in its memory.
-Set <code>gpu-layers</code> to the number of model layers to run on the GPU, or to 0 to run the model on CPU only.
+On a container node with a GPU, the model runs on the GPU, with as many layers as fit in its memory.
 See the <a href="../reference/rag/embedding.html#gguf-embedder-reference-config">reference</a>
 for all configuration parameters.</p>
 
@@ -1031,8 +1026,8 @@ The projector is a separate <code>.gguf</code> file published with the model, an
     </li>
     <li>
         <code>image-min-tokens</code> and <code>image-max-tokens</code> limit the number of tokens per image,
-        for models with a dynamic resolution. llama.cpp may lower them to fit
-        <code>physical-max-batch-size</code>, and the deployment warns when that may happen.
+        for models with a dynamic resolution.
+        By default, an image gets up to 512 tokens, and Vespa sizes llama.cpp's batches to hold it.
     </li>
 </ul>
 
@@ -1051,8 +1046,6 @@ The projector is a separate <code>.gguf</code> file published with the model, an
     <prompt-template>{text} {image}</prompt-template>
     <image-min-tokens>250</image-min-tokens>
     <image-max-tokens>280</image-max-tokens>
-    <context-size>2048</context-size>
-    <physical-max-batch-size>2048</physical-max-batch-size>
 </component>
 {% endhighlight %}</pre>
 
@@ -1075,23 +1068,10 @@ The example uses a community conversion of the model to GGUF:</p>
         <query>query: {image} {text}</query>
         <document>passage: {image} {text}</document>
     </prompt-template>
-    <context-size>2048</context-size>
-    <physical-max-batch-size>2048</physical-max-batch-size>
 </component>
 {% endhighlight %}</pre>
 
-<ul>
-    <li>
-        Set <code>physical-max-batch-size</code> to at least twice <code>image-max-tokens</code>.
-    </li>
-    <li>
-        Set <code>context-size</code> to at least <code>parallel</code> times <code>physical-max-batch-size</code>,
-        e.g. 8192 with <code>parallel</code> set to 4.
-    </li>
-    <li>
-        Embed images on container nodes with a GPU.
-    </li>
-</ul>
+<p>Embed images on container nodes with a GPU.</p>
 
 <p>See <a href="#embedding-images">embedding images</a> for how to embed image fields, and images in queries.</p>
 
