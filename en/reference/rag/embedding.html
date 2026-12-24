@@ -807,12 +807,12 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
 
 <h3 id="gguf-embedder-reference-config">GGUF embedder reference config</h3>
 <p>
-  <code>image-min-tokens</code>, <code>image-max-tokens</code>, <code>pooling-strategy</code> and <code>threads</code>
-  are passed to llama.cpp, and <code>concurrency</code> as llama.cpp's <code>parallel</code>.
+  <code>image-min-tokens</code>, <code>image-max-tokens</code>, <code>parallel</code>, <code>pooling-strategy</code>
+  and <code>threads</code> are passed to llama.cpp.
   The llama.cpp <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">server options</a> describe them.
   Vespa sets llama.cpp's context size and batch sizes from <code>max-tokens</code>, <code>image-max-tokens</code>
-  and <code>concurrency</code>, so that inputs within these limits fit.
-  So longer inputs and a higher concurrency use more memory.
+  and <code>parallel</code>, so that inputs within these limits fit.
+  So longer inputs and more parallel inputs use more memory.
 </p>
 <table class="table">
   <thead>
@@ -857,6 +857,8 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>image-max-tokens</td>
       <td>One</td>
       <td>The maximum number of tokens per image, for models with a dynamic resolution.
+        Vespa also sizes llama.cpp's context and batches for this number of tokens per image.
+        For a model with a fixed number of tokens per image, set it to at least that number.
         See <a href="../../rag/embedding.html#gguf-embedder-images">images with a multimodal projector</a>.</td>
       <td>numeric</td>
       <td>512, or <code>image-min-tokens</code> if that is larger</td>
@@ -868,8 +870,8 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
         the prompt template and the chat template.
         Vespa truncates a longer input by shortening only the input text.
         The tokens of an image are not counted.
-        Without a <code>multimodal-projector</code>, the default leaves one token of a 512-token sequence free,
-        which llama.cpp needs for models with last-token pooling.</td>
+        llama.cpp needs one more token than the input for models with last-token pooling.
+        Without a <code>multimodal-projector</code>, the default leaves that token free in a sequence of 512 tokens.</td>
       <td>numeric</td>
       <td>511, or 512 with a <code>multimodal-projector</code></td>
     </tr>
@@ -946,11 +948,10 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>The chat template's default</td>
     </tr>
     <tr>
-      <td>concurrency</td>
+      <td>parallel</td>
       <td>One</td>
-      <td>The number of inputs the model embeds at the same time.
-        Each input gets its own part of llama.cpp's context, so memory grows with the concurrency.
-        Unlike the <a href="#concurrency">concurrency</a> of ONNX models, it is a number of inputs only, without a <code>type</code>.</td>
+      <td>The number of inputs llama.cpp embeds at the same time.
+        Each input gets its own part of the context, so memory grows with <code>parallel</code>.</td>
       <td>numeric</td>
       <td>1</td>
     </tr>
