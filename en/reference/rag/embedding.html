@@ -807,11 +807,12 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
 
 <h3 id="gguf-embedder-reference-config">GGUF embedder reference config</h3>
 <p>
-  <code>image-min-tokens</code>, <code>image-max-tokens</code>, <code>pooling-strategy</code>, <code>parallel</code>,
-  <code>context-size</code>, the batch sizes, <code>gpu-layers</code>, the thread counts and <code>seed</code>
-  are passed to llama.cpp.
+  <code>image-min-tokens</code>, <code>image-max-tokens</code>, <code>parallel</code>, <code>pooling-strategy</code>
+  and <code>threads</code> are passed to llama.cpp.
   The llama.cpp <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">server options</a> describe them.
-  Unset options use the llama.cpp defaults, or the defaults stored in the model file.
+  Vespa sets llama.cpp's context size and batch sizes from <code>max-tokens</code>, <code>image-max-tokens</code>
+  and <code>parallel</code>, so that inputs within these limits fit.
+  So longer inputs and more parallel inputs use more memory.
 </p>
 <table class="table">
   <thead>
@@ -856,10 +857,11 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>image-max-tokens</td>
       <td>One</td>
       <td>The maximum number of tokens per image, for models with a dynamic resolution.
-        llama.cpp may lower it to fit <code>physical-max-batch-size</code>, and the deployment warns when that may happen.
+        Vespa also sizes llama.cpp's context and batches for this number of tokens per image.
+        For a model with a fixed number of tokens per image, set it to at least that number.
         See <a href="../../rag/embedding.html#gguf-embedder-images">images with a multimodal projector</a>.</td>
       <td>numeric</td>
-      <td>From the projector</td>
+      <td>512, or <code>image-min-tokens</code> if that is larger</td>
     </tr>
     <tr>
       <td>max-tokens</td>
@@ -868,9 +870,10 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
         the prompt template and the chat template.
         Vespa truncates a longer input by shortening only the input text.
         The tokens of an image are not counted.
-        Without it, an input which does not fit <code>context-size</code> or <code>physical-max-batch-size</code> fails.</td>
+        llama.cpp needs one more token than the input for models with last-token pooling.
+        Without a <code>multimodal-projector</code>, the default leaves that token free in a sequence of 512 tokens.</td>
       <td>numeric</td>
-      <td>No truncation</td>
+      <td>511, or 512 with a <code>multimodal-projector</code></td>
     </tr>
     <tr>
       <td>normalize</td>
@@ -948,69 +951,19 @@ Add the secret to the container <code>&lt;secrets&gt;</code> and refer to it in 
       <td>parallel</td>
       <td>One</td>
       <td>The number of inputs llama.cpp embeds at the same time.
-        They share the context, so each gets <code>context-size</code> divided by <code>parallel</code> tokens.
-        In Vespa Cloud, it must divide <code>physical-max-batch-size</code>.</td>
+        Each input gets its own part of the context, so memory grows with <code>parallel</code>.</td>
       <td>numeric</td>
       <td>1</td>
     </tr>
     <tr>
-      <td>context-size</td>
-      <td>One</td>
-      <td>The size of the context in tokens.
-        The parallel inputs share the context, and each input must fit in its share. In Vespa Cloud, the share must be at least
-        <code>physical-max-batch-size</code>.
-        0 means the context the model was trained with.
-        Set it to what the inputs need.</td>
-      <td>numeric</td>
-      <td>0</td>
-    </tr>
-    <tr>
-      <td>logical-max-batch-size</td>
-      <td>One</td>
-      <td>The logical maximum batch size in tokens, llama.cpp's <code>batch-size</code>. -1 means the llama.cpp default.</td>
-      <td>numeric</td>
-      <td>-1</td>
-    </tr>
-    <tr>
-      <td>physical-max-batch-size</td>
-      <td>One</td>
-      <td>The physical maximum batch size in tokens, llama.cpp's <code>ubatch-size</code>.
-        Unless the model is a decoder model with last-token pooling,
-        no input can be longer than this.
-        -1 means the llama.cpp default, 512.</td>
-      <td>numeric</td>
-      <td>-1</td>
-    </tr>
-    <tr>
-      <td>gpu-layers</td>
-      <td>One</td>
-      <td>The number of model layers to run on a GPU. 0 runs the model on CPU only.
-        -1 runs as many layers on the GPU as fit in its memory, if the node has a GPU.</td>
-      <td>numeric</td>
-      <td>-1</td>
-    </tr>
-    <tr>
       <td>threads</td>
       <td>One</td>
-      <td>The number of CPU threads used for inference. A positive value is a number of threads,
+      <td>The number of CPU threads used for inference, both for single tokens and for batches.
+        A positive value is a number of threads,
         a negative value a share of the CPU cores, e.g. -1 for all cores and -0.5 for half of them,
         and 0 means the llama.cpp default.</td>
       <td>numeric</td>
       <td>0</td>
-    </tr>
-    <tr>
-      <td>batch-threads</td>
-      <td>One</td>
-      <td>The number of CPU threads used for batch and prompt processing, with values as for <code>threads</code>.</td>
-      <td>numeric</td>
-      <td>0</td>
-    </tr>
-    <tr>
-      <td>seed</td>
-      <td>One</td>
-      <td>The seed of llama.cpp's random number generator. -1 means a random seed.</td>
-      <td>numeric</td>
-      <td>-1</td>
     </tr>
   </tbody>
 </table>
